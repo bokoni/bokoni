@@ -3041,9 +3041,46 @@ impl Parser<'_, '_> {
 
     fn while_expr(&mut self) -> Result<ExprId> {
         let start = self.bump().span;
-        let cond = self.loop_head("while")?;
-        let body = self.block_end("while", start)?;
+        let bound = self.bound_in_condition()?;
+        let mut cond = self.loop_head("while")?;
+        let mut body = self.block_end("while", start)?;
         let span = self.span_from(start);
+        // `while let a = e …`: `let a = e` at the start of each iteration, then
+        // `if <condition> then <body> else break end` (its tests refine `a`, as in an
+        // `if let`).
+        if let Some((name, value)) = bound {
+            let cs = self.span(cond);
+            let sa = self.span(value);
+            let brk = self.mk(ExprKind::Break, cs);
+            let test = self.ast.push_control(
+                Control::If(If {
+                    cond,
+                    then: body,
+                    else_: Some(expr_block(brk, cs)),
+                }),
+                span,
+            );
+            body = Block {
+                span,
+                stmts: vec![
+                    Stmt {
+                        kind: StmtKind::Let(Box::new(Let {
+                            pattern: Pattern::Name(name, sa),
+                            ty: None,
+                            value,
+                        })),
+                        span: sa,
+                        vis: Visibility::Public,
+                    },
+                    Stmt {
+                        kind: StmtKind::Expr(test),
+                        span,
+                        vis: Visibility::Public,
+                    },
+                ],
+            };
+            cond = self.mk(ExprKind::Bool(true), cs);
+        }
         Ok(self
             .ast
             .push_control(Control::While(While { cond, body }), span))

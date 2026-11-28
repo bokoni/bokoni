@@ -8,12 +8,14 @@ use std::process::ExitCode;
 const USAGE: &str = "\
 usage:
   bokoni                    REPL
-  bokoni file.bk            runs a file
-  bokoni -e \"code\"          runs code and prints the result
+  bokoni file.bk [args…]    runs a file (its arguments: `Sys.args()`)
+  bokoni -e \"code\" [args…]  runs code and prints the result
   bokoni --ast file.bk      prints the syntax tree (S-expressions)
   bokoni --ir file.bk       prints the IR (what the interpreter runs)
   (--ast and --ir also accept -e \"code\")
   --no-jit                  no native compilation (interpreter only)
+  (options come before the file; what follows it goes to the script)
+  a script may start with `#!/usr/bin/env bokoni`
   `require \"lib/http\"` loads lib/http.bk, relative to the requiring file";
 
 fn main() -> ExitCode {
@@ -22,8 +24,14 @@ fn main() -> ExitCode {
     let mut ir = false;
     let mut jit = true;
     let mut code: Option<(String, String)> = None;
+    let mut script_args: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
+        // After the file (or `-e`): the script's arguments.
+        if code.is_some() {
+            script_args.push(a.clone());
+            continue;
+        }
         match a.as_str() {
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -36,8 +44,7 @@ fn main() -> ExitCode {
                 Some(src) => code = Some((src.clone(), "<-e>".into())),
                 None => return usage_error("`-e` expects code"),
             },
-            path if !path.starts_with('-') && code.is_none() => match std::fs::read_to_string(path)
-            {
+            path if !path.starts_with('-') => match std::fs::read_to_string(path) {
                 Ok(src) => code = Some((src, path.to_string())),
                 Err(e) => {
                     eprintln!("cannot read {path}: {e}");
@@ -53,6 +60,9 @@ fn main() -> ExitCode {
     // Warnings (`@[Deprecated]` declarations…): printed before execution.
     engine.set_warning_handler(|w| eprint!("{}", w.render("", "")));
     engine.set_jit(jit);
+    // A script run from the shell may do what the user can.
+    engine.allow(bokoni::Caps::ALL);
+    engine.set_args(script_args);
     match code {
         None if ast || ir => usage_error("`--ast` / `--ir` expect a file or `-e`"),
         Some((src, name)) if ir => match engine.ir(&src) {
@@ -84,10 +94,13 @@ fn main() -> ExitCode {
                 }
                 ExitCode::SUCCESS
             }
-            Err(e) => {
-                eprint!("{}", e.render(&src, &name));
-                ExitCode::FAILURE
-            }
+            Err(e) => match e.exit_code() {
+                Some(c) => ExitCode::from(c.clamp(0, 255) as u8),
+                None => {
+                    eprint!("{}", e.render(&src, &name));
+                    ExitCode::FAILURE
+                }
+            },
         },
     }
 }
@@ -166,6 +179,9 @@ fn repl(engine: &mut Engine) -> ExitCode {
             Err(e) if e.is_incomplete() => {
                 n -= 1;
                 continue;
+            }
+            Err(e) if e.exit_code().is_some() => {
+                return ExitCode::from(e.exit_code().unwrap().clamp(0, 255) as u8);
             }
             Err(e) => eprint!("{}", e.render(&buffer, &name)),
         }

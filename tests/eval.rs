@@ -889,3 +889,22 @@ fn cyclic_and_shared_structures() {
         "false"
     );
 }
+
+#[test]
+fn while_let_loops_until_nil() {
+    assert_eq!(
+        run("let xs = [4, 5]\nlet ys = []\nwhile let x = xs.pop()\n  ys.push(x * 2)\nend\nys"),
+        "=> [10, 8]"
+    );
+    // The condition goes on after `and`; `next` reads the next value.
+    assert_eq!(
+        run("let xs = [1, 2, 3, nil, 5]\nlet i = 0\nlet t = 0\n\
+             while let x = xs[i] and x < 3\n  i += 1\n  next if x == 1\n  t += x\nend\n[t, i]"),
+        "=> [2, 2]"
+    );
+    // `false` ends it too; the variable is refined (not `nil`) in the body.
+    assert_eq!(
+        run("let xs: [int?] = [nil, 3]\nlet n = 0\nwhile let x = xs.pop()\n  n += x\nend\nn"),
+        "=> 3"
+    );
+}

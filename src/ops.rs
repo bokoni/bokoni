@@ -24,13 +24,15 @@ pub(crate) fn type_err<T>(msg: impl Into<String>, span: Span) -> R<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     Print,
+    EPrint,
     TypeOf,
     Assert,
 }
 
 impl Builtin {
-    pub const ALL: [(&'static str, Builtin); 3] = [
+    pub const ALL: [(&'static str, Builtin); 4] = [
         ("print", Builtin::Print),
+        ("eprint", Builtin::EPrint),
         ("typeof", Builtin::TypeOf),
         ("assert", Builtin::Assert),
     ];
@@ -242,7 +244,7 @@ impl Runtime {
 
     pub(crate) fn builtin(&mut self, b: Builtin, args: Vec<Value>, span: Span) -> R {
         match b {
-            Builtin::Print => {
+            Builtin::Print | Builtin::EPrint => {
                 let mut line = String::new();
                 for (n, a) in args.iter().enumerate() {
                     if n > 0 {
@@ -251,7 +253,10 @@ impl Runtime {
                     line.push_str(&self.display(a, span)?);
                 }
                 line.push('\n');
-                (self.output)(&line);
+                match b {
+                    Builtin::Print => (self.output)(&line),
+                    _ => (self.err_output)(&line),
+                }
                 Ok(Value::Nil)
             }
             Builtin::TypeOf => {

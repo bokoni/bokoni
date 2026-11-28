@@ -11,6 +11,8 @@ pub enum ErrorKind {
     Type,
     /// Warning (does not prevent execution): use of a `@[Deprecated]` declaration…
     Warning,
+    /// `Sys.exit(code)`: the end of the script, not an error (not caught by `rescue`).
+    Exit(i32),
 }
 
 /// Compile-time or runtime error.
@@ -95,6 +97,23 @@ impl Error {
         Error::new(ErrorKind::Type, message, Some(span))
     }
 
+    /// `Sys.exit(code)`.
+    pub fn exit(code: i32, span: Span) -> Self {
+        Error::new(
+            ErrorKind::Exit(code),
+            format!("the script ended with code {code} (`Sys.exit`)"),
+            Some(span),
+        )
+    }
+
+    /// The code given to `Sys.exit`, if the script ended that way.
+    pub fn exit_code(&self) -> Option<i32> {
+        match self.kind {
+            ErrorKind::Exit(c) => Some(c),
+            _ => None,
+        }
+    }
+
     pub fn warning(message: impl Into<String>, span: Span) -> Self {
         Error::new(ErrorKind::Warning, message, Some(span))
     }
@@ -120,6 +139,7 @@ impl Error {
             ErrorKind::Runtime => "runtime error",
             ErrorKind::Type => "type error",
             ErrorKind::Warning => "warning",
+            ErrorKind::Exit(_) => "exit",
         };
         let mut out = format!("{title}: {}\n", self.message);
         let Some(span) = self.span else {
@@ -189,6 +209,11 @@ impl Errors {
         errors.sort_by_key(|e| e.span.map_or(u32::MAX, |s| s.start));
         errors.dedup_by(|b, a| a.span == b.span && a.message == b.message);
         Errors(errors)
+    }
+
+    /// The code given to `Sys.exit`, if the script ended that way.
+    pub fn exit_code(&self) -> Option<i32> {
+        self.0.first().and_then(Error::exit_code)
     }
 
     /// True if the first error comes from a premature end of source (the REPL reads more).

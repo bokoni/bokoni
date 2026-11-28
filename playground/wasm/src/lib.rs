@@ -229,6 +229,8 @@ fn diagnostic(out: &mut String, src: &str, err: &Error) {
         ErrorKind::Type => ("error", "type"),
         ErrorKind::Runtime => ("error", "runtime"),
         ErrorKind::Warning => ("warning", "warning"),
+        // `Sys.exit(code)`: not an error, shown as a note.
+        ErrorKind::Exit(_) => ("warning", "exit"),
     };
     let _ = write!(
         out,

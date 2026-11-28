@@ -33,6 +33,7 @@ pub mod reflect;
 #[cfg(feature = "serde")]
 pub mod serialize;
 pub mod span;
+pub mod stdlib;
 pub mod thin;
 pub mod value;
 pub mod vm;
@@ -45,4 +46,5 @@ pub use engine::{Engine, FromValue, IntoValue, Source};
 pub use reflect::{
     Annotation, DeclKind, EnumDesc, FieldDesc, FnDesc, ParamDesc, TypeDesc, VariantDesc,
 };
+pub use stdlib::Caps;
 pub use value::{Str, Value};

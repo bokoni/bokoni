@@ -573,9 +573,53 @@ namespaces, `trait` for shared behavior.
       (`outline`) keeps the blocks of the script around it, unreachable, which the
       analysis gives no types; their code is no longer generated
 
+### v0.21 — Standard library and scripting
+
+Bokoni as a scripting language for the shell, in place of a `bash` or PowerShell
+script, without giving up what makes it safe to embed.
+
+- **Capabilities.** `Engine::new()` touches nothing of the system, as today (playground,
+  wasmtime host, applications running scripts they do not trust). The host enables what
+  a script may do: `engine.allow(Caps::FS | Caps::ENV | Caps::PROC)`; the `bokoni`
+  command allows everything. A function of a capability not allowed: a clear error
+  (`Fs.read: file access not allowed by the host`). The pure modules (text, JSON, maths)
+  are always there.
+- **Modules of Rust functions** (`src/stdlib/`), named as a script's modules are
+  (`Fs::read`, called `Fs.read(…)`): always declared (a script is checked the same
+  wherever it runs), they reach the interpreter (named arguments, outputs, errors at
+  the call); their arguments checked at the call.
+
+Phases, each its own commits:
+
+- [x] **1. Script basics**: `Sys.args`, `Sys.env(name)` / `Sys.env()` / `Sys.set_env`,
+      `Sys.exit(code)` (an `ErrorKind::Exit` that `rescue` does not catch), `Sys.os`,
+      `Sys.cwd` / `Sys.cd`, `eprint`, reading the input (`Sys.read_line()`,
+      `Sys.stdin_lines()`, `Sys.stdin()`), `#!/usr/bin/env bokoni` on the first line,
+      the exit code of the `bokoni` command (1 on an error, that of `Sys.exit`),
+      `bokoni file.bk a b` passing `a b` to the script; `while let x = e … end` (until
+      `nil` or `false`, `x` refined in the body, as `if let`)
+- [ ] **2. Files and paths** (`cat`, `ls`, `cp`, `mv`, `rm`, `mkdir`, `find`): `Fs.read`,
+      `Fs.write`, `Fs.append`, `Fs.lines`, `Fs.exists`, `Fs.is_dir`, `Fs.list`, `Fs.glob("src/**/*.rs")`,
+      `Fs.copy`, `Fs.move`, `Fs.remove` (`recursive:`), `Fs.mkdir` (`parents:`), `Fs.size`,
+      `Fs.modified`; `Path.join`, `Path.name`, `Path.stem`, `Path.ext`, `Path.parent`,
+      `Path.abs`, `~` expanded; errors raised as `Fs::Error` (`rescue`), `?` variants
+      returning `nil`
+- [ ] **3. Processes**: a command literal `` $`git log -n #{n}` ``: split into words as a
+      shell would (quotes, `*` globbing done by Bokoni), each `#{x}` one argument (a
+      list: several), never through `sh`, so nothing to escape. Runs at once and
+      returns `Output` (`out`, `err`, `code`, `ok`), its output captured; an error if the
+      code is not 0, `nil` with `` $`…`? ``. `` $`a` | $`b` ``: a pipe. `Proc.run(cmd, args,
+      cwd:, env:, input:)` for what the literal does not say, `Proc.sh("…")` to go
+      through the shell on purpose, `Proc.spawn` / output shown live (`Proc.exec`)
+- [ ] **4. Text and data**: `lines`, `words`, `pad_left` / `pad_right`, `repeat`,
+      `index_of`, `slice`, `format`; regular expressions (`Re.new`, `=~`, `matches`,
+      `captures`, `replace_all`); `Json.parse` / `Json.write` (to hashes, lists,
+      records; typed with `as`); `Time.now`, durations, `Time.sleep`; `Math`
+      (`pi`, `sin`, `pow`, `log`, `random`)
+
 ### Next
 
-Nothing planned.
+The standard library (v0.21).
 
 ## Decisions that commit the JIT
 

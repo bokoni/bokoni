@@ -197,6 +197,8 @@ pub enum Function {
     Native(NativeFn),
     /// Builtin function that needs the interpreter (`print`…).
     Builtin(crate::ops::Builtin),
+    /// Function of the standard library (`Sys.env`…).
+    Std(&'static crate::stdlib::StdFn),
 }
 
 /// Common signature of Rust functions callable from scripts.
@@ -216,6 +218,7 @@ impl Function {
                 .iter()
                 .find(|(_, x)| x == b)
                 .map_or("?", |(n, _)| n),
+            Function::Std(f) => f.name,
         }
     }
 }

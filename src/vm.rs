@@ -143,6 +143,12 @@ pub struct Runtime {
     pub interner: Interner,
     pub globals: Globals,
     pub output: Box<dyn FnMut(&str)>,
+    /// Output of `eprint` (default: standard error).
+    pub err_output: Box<dyn FnMut(&str)>,
+    /// What scripts may do to the system (`Engine::allow`).
+    pub caps: crate::stdlib::Caps,
+    /// `Sys.args()`.
+    pub script_args: Vec<String>,
     /// Maximum call depth (guards against infinite recursion).
     pub max_depth: usize,
     pub(crate) depth: usize,
@@ -202,10 +208,21 @@ impl Runtime {
             let sym = interner.intern(name);
             globals.define(sym, Value::Function(Rc::new(Function::Builtin(b))), false);
         }
+        for m in crate::stdlib::modules() {
+            let sym = interner.intern(m);
+            globals.add_module(sym);
+        }
+        for f in crate::stdlib::functions() {
+            let sym = interner.intern(f.name);
+            globals.define(sym, Value::Function(Rc::new(Function::Std(f))), false);
+        }
         Runtime {
             interner,
             globals,
             output: Box::new(|s| print!("{s}")),
+            err_output: Box::new(|s| eprint!("{s}")),
+            caps: crate::stdlib::Caps::NONE,
+            script_args: Vec::new(),
             max_depth: 1000,
             depth: 0,
             methods,
@@ -275,6 +292,7 @@ impl Runtime {
                 Ok(v)
             }
             Function::Builtin(b) => self.builtin(*b, args.pos, span),
+            Function::Std(f) => crate::stdlib::call(self, f, args, span),
             Function::Script(c) => self.invoke(&c.proto, &c.upvals, &c.ctx, None, args, span),
         }
     }

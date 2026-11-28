@@ -361,6 +361,13 @@ while age < 50
   age += 1
 end
 
+while let job = queue.pop()   # until `nil` (or `false`); `job` not `nil` in the body
+  run(job)
+end
+while let line = Sys.read_line() and line != "quit"   # as `if let`: then `and` / `or`
+  print(line)
+end
+
 for t in tags
   print(t)
 end
@@ -944,6 +951,53 @@ Http.get("example.org")
 - `require` is written at the top level of the script, with a literal name.
 - Embedded, the files are provided by the host (`Engine::set_loader`); the `bokoni`
   command reads them from disk (`.bk` added when the name has no extension).
+
+## Standard library
+
+Modules of Rust functions, called as those of a script's modules: `Sys.env("HOME")`.
+
+### Capabilities
+
+What touches the system needs the host's permission: an embedded engine has none
+(`Engine::new()`), the `bokoni` command gives them all. Without it, a call is an error
+(caught by `rescue`):
+
+```ruby
+Sys.env("HOME")   # error: `Sys.env`: the host does not allow access to environment variables (`Caps::ENV`)
+```
+
+```rust
+engine.allow(Caps::ENV | Caps::FS);   // Caps::STDIN, Caps::PROC, Caps::ALL
+```
+
+### `Sys`: the script's process
+
+```ruby
+#!/usr/bin/env bokoni
+# bokoni deploy.bk prod --dry
+
+let [target, ...flags] = Sys.args()        # ["prod", "--dry"]
+let home = Sys.env("HOME")                 # str, nil if not set (Caps::ENV)
+Sys.set_env("MODE", "ci")                  # nil removes it
+Sys.cwd()                                  # current directory (Caps::FS)
+Sys.cd("/tmp")
+Sys.os()                                   # "linux", "macos", "windows", "wasm"
+
+while let line = Sys.read_line()           # next line of the input, nil at its end (Caps::STDIN)
+  print(line.upper())
+end
+Sys.stdin_lines()                          # the lines left, a [str]
+Sys.stdin()                                # the rest, one str
+
+eprint("warning: no target")               # to the error output (as print, to stdout)
+Sys.exit(2)                                # ends the script with that code
+```
+
+- `Sys.exit(code)` ends the script at once, even inside `begin … rescue`; the `bokoni`
+  command exits with that code (1 after an error, 0 otherwise).
+- `bokoni script.bk a b`: what follows the file goes to the script (`Sys.args()`); the
+  options of `bokoni` come before it. A first line `#!…` is a comment.
+- Embedded: `Engine::set_args`, `Engine::set_error_output`.
 
 ## Comments
 

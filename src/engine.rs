@@ -155,6 +155,23 @@ impl Engine {
         self.rt.output = Box::new(f);
     }
 
+    /// Redirects the output of `eprint` (default: standard error).
+    pub fn set_error_output(&mut self, f: impl FnMut(&str) + 'static) {
+        self.rt.err_output = Box::new(f);
+    }
+
+    /// Lets scripts do `caps` to the system (none by default): read the environment
+    /// (`Caps::ENV`), the standard input (`Caps::STDIN`), files (`Caps::FS`), run
+    /// programs (`Caps::PROC`). `Caps::ALL` for a script trusted as a shell script is.
+    pub fn allow(&mut self, caps: crate::Caps) {
+        self.rt.caps |= caps;
+    }
+
+    /// The arguments `Sys.args()` returns.
+    pub fn set_args(&mut self, args: Vec<String>) {
+        self.rt.script_args = args;
+    }
+
     /// Static-check warnings since the last call (use of a `@[Deprecated]`
     /// declaration…): they do not prevent execution.
     pub fn take_warnings(&mut self) -> Vec<Error> {
