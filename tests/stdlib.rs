@@ -115,3 +115,115 @@ fn unknown_functions_and_arguments() {
     let r = run("Sys.os(x: 1)", Caps::ALL);
     assert!(r.contains("unknown named argument `x`"), "{r}");
 }
+
+/// An empty directory of its own for a test, as a path a script can use.
+fn temp(name: &str) -> String {
+    let d = std::env::temp_dir().join(format!("bokoni-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d.to_string_lossy().replace('\\', "/")
+}
+
+#[test]
+fn files_written_read_and_removed() {
+    let d = temp("files");
+    let src = format!(
+        "let d = \"{d}\"\n\
+         Fs.mkdir(\"#{{d}}/a/b\", parents: true)\n\
+         Fs.mkdir(\"#{{d}}/a/b\", parents: true)\n\
+         Fs.write(\"#{{d}}/a/x.txt\", \"one\\ntwo\\n\")\n\
+         Fs.append(\"#{{d}}/a/x.txt\", \"three\")\n\
+         let r = [Fs.read(\"#{{d}}/a/x.txt\"), Fs.lines(\"#{{d}}/a/x.txt\"), Fs.size(\"#{{d}}/a/x.txt\"),\n\
+           Fs.exists(\"#{{d}}/a\"), Fs.is_dir(\"#{{d}}/a\"), Fs.is_file(\"#{{d}}/a\"), Fs.list(d)]\n\
+         Fs.remove(\"#{{d}}/a\", recursive: true)\n\
+         r.push(Fs.exists(\"#{{d}}/a\"))\n\
+         r"
+    );
+    assert_eq!(
+        run(&src, Caps::FS),
+        r#"["one\ntwo\nthree", ["one", "two", "three"], 13, true, true, false, ["a"], false]"#
+    );
+}
+
+#[test]
+fn copy_move_and_glob() {
+    let d = temp("glob");
+    let src = format!(
+        "let d = \"{d}\"\n\
+         Fs.mkdir(\"#{{d}}/src/lib\", parents: true)\n\
+         for f in [\"src/main.rs\", \"src/lib/a.rs\", \"src/lib/b.txt\", \"src/.h.rs\"]\n\
+           Fs.write(\"#{{d}}/#{{f}}\", f)\n\
+         end\n\
+         let n = d.len() + 1\n\
+         let rel = |xs| xs.map(|p| p.replace(d + \"/\", \"\"))\n\
+         let g = [rel(Fs.glob(\"#{{d}}/src/**/*.rs\")), rel(Fs.glob(\"#{{d}}/src/*\")),\n\
+           rel(Fs.glob(\"#{{d}}/src/lib/[a-b].?s\")), rel(Fs.glob(\"#{{d}}/src/.*\")),\n\
+           rel(Fs.glob(\"#{{d}}/nothing/*\"))]\n\
+         Fs.copy(\"#{{d}}/src\", \"#{{d}}/copy\", recursive: true)\n\
+         Fs.mkdir(\"#{{d}}/dst\")\n\
+         let to = Fs.move(\"#{{d}}/copy/main.rs\", \"#{{d}}/dst\")\n\
+         g.push(rel([to]))\n\
+         g.push(rel(Fs.glob(\"#{{d}}/copy/**\")))\n\
+         Fs.remove(d, recursive: true)\n\
+         g"
+    );
+    assert_eq!(
+        run(&src, Caps::FS),
+        r#"[["src/lib/a.rs", "src/main.rs"], ["src/lib", "src/main.rs"], ["src/lib/a.rs"], ["src/.h.rs"], [], ["dst/main.rs"], ["copy/lib", "copy/lib/a.rs", "copy/lib/b.txt"]]"#
+    );
+}
+
+#[test]
+fn file_errors_and_their_nil_variants() {
+    let d = temp("errors");
+    let r = run(&format!("Fs.read(\"{d}/none.txt\")"), Caps::FS);
+    assert!(r.contains(&format!("`Fs.read`: {d}/none.txt: ")), "{r}");
+    let r = run(
+        &format!("Fs.mkdir(\"{d}/x\", parents: true)\nFs.copy(\"{d}/x\", \"{d}/y\")"),
+        Caps::FS,
+    );
+    assert!(
+        r.contains("a directory (`recursive: true` to copy it)"),
+        "{r}"
+    );
+    assert_eq!(
+        run(
+            &format!(
+                "[Fs.read?(\"{d}/none\"), Fs.lines?(\"{d}/none\"), Fs.size?(\"{d}/none\"), \
+                 Fs.list?(\"{d}/none\"), Fs.remove?(\"{d}/none\")]"
+            ),
+            Caps::FS
+        ),
+        "[nil, nil, nil, nil, nil]"
+    );
+    // A wrong argument is still an error.
+    let r = run("Fs.read?(42)", Caps::FS);
+    assert!(r.contains("argument 1 must be a str, got int"), "{r}");
+    let r = run("Fs.remove(\".\", force: true)", Caps::FS);
+    assert!(r.contains("unknown named argument `force`"), "{r}");
+    let r = run("Fs.exists(\".\")", Caps::ENV);
+    assert!(r.contains("access to files (`Caps::FS`)"), "{r}");
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn paths_as_text() {
+    let src = "[Path.join(\"src\", \"lib\", \"a.rs\"), Path.join(\"a\", \"/b\"), \
+               Path.name(\"a/b.tar.gz\"), Path.stem(\"a/b.tar.gz\"), Path.ext(\"a/b.tar.gz\"), \
+               Path.ext(\"Makefile\"), Path.parent(\"a/b/c\"), Path.parent(\"a\"), Path.parent(\"/\"), \
+               Path.parts(\"/a/b\"), Path.normalize(\"a/./b/../c\"), Path.normalize(\"../x/..\"), \
+               Path.is_abs(\"/a\"), Path.is_abs(\"a\")]";
+    assert_eq!(
+        run(src, Caps::NONE),
+        r#"["src/lib/a.rs", "/b", "b.tar.gz", "b.tar", "gz", "", "a/b", ".", nil, ["/", "a", "b"], "a/c", "..", true, false]"#
+    );
+    let r = run("Path.abs(\"x\")", Caps::NONE);
+    assert!(r.contains("`Caps::FS`"), "{r}");
+    assert_eq!(
+        run(
+            "Path.abs(\"~/x\") == Path.join(Path.home(), \"x\")",
+            Caps::ALL
+        ),
+        "true"
+    );
+}

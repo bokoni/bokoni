@@ -10,51 +10,61 @@ pub(super) static FNS: &[StdFn] = &[
     StdFn {
         name: "Sys::args",
         cap: Caps::NONE,
+        named: &[],
         f: args,
     },
     StdFn {
         name: "Sys::env",
         cap: Caps::ENV,
+        named: &[],
         f: env,
     },
     StdFn {
         name: "Sys::set_env",
         cap: Caps::ENV,
+        named: &[],
         f: set_env,
     },
     StdFn {
         name: "Sys::exit",
         cap: Caps::NONE,
+        named: &[],
         f: exit,
     },
     StdFn {
         name: "Sys::os",
         cap: Caps::NONE,
+        named: &[],
         f: os,
     },
     StdFn {
         name: "Sys::cwd",
         cap: Caps::FS,
+        named: &[],
         f: cwd,
     },
     StdFn {
         name: "Sys::cd",
         cap: Caps::FS,
+        named: &[],
         f: cd,
     },
     StdFn {
         name: "Sys::read_line",
         cap: Caps::STDIN,
+        named: &[],
         f: read_line,
     },
     StdFn {
         name: "Sys::stdin_lines",
         cap: Caps::STDIN,
+        named: &[],
         f: stdin_lines,
     },
     StdFn {
         name: "Sys::stdin",
         cap: Caps::STDIN,
+        named: &[],
         f: stdin,
     },
 ];

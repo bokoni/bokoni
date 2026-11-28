@@ -598,12 +598,16 @@ Phases, each its own commits:
       the exit code of the `bokoni` command (1 on an error, that of `Sys.exit`),
       `bokoni file.bk a b` passing `a b` to the script; `while let x = e … end` (until
       `nil` or `false`, `x` refined in the body, as `if let`)
-- [ ] **2. Files and paths** (`cat`, `ls`, `cp`, `mv`, `rm`, `mkdir`, `find`): `Fs.read`,
-      `Fs.write`, `Fs.append`, `Fs.lines`, `Fs.exists`, `Fs.is_dir`, `Fs.list`, `Fs.glob("src/**/*.rs")`,
-      `Fs.copy`, `Fs.move`, `Fs.remove` (`recursive:`), `Fs.mkdir` (`parents:`), `Fs.size`,
-      `Fs.modified`; `Path.join`, `Path.name`, `Path.stem`, `Path.ext`, `Path.parent`,
-      `Path.abs`, `~` expanded; errors raised as `Fs::Error` (`rescue`), `?` variants
-      returning `nil`
+- [x] **2. Files and paths** (`cat`, `ls`, `cp`, `mv`, `rm`, `mkdir`, `find`): `Fs.read`,
+      `Fs.write`, `Fs.append`, `Fs.lines`, `Fs.exists`, `Fs.is_dir`, `Fs.is_file`,
+      `Fs.list` (`hidden:`), `Fs.glob("src/**/*.rs")` (`*`, `?`, `[a-z]`, `**`; the
+      `.…` names left out), `Fs.copy` (into a directory, `recursive:`), `Fs.move` (across
+      devices too), `Fs.remove` (`recursive:`), `Fs.mkdir` (`parents:`), `Fs.size`,
+      `Fs.modified`, `Fs.temp_dir`; `Path.join`, `name`, `stem`, `ext`, `parent`, `parts`,
+      `normalize`, `is_abs`, `abs`, `home`; `~` expanded. Errors name the path; the `?`
+      variants (`Fs.read?`, `Fs.remove?`…) return `nil`. The named arguments a function
+      takes are checked before it runs (`Fs.remove(".", force: true)` is an error, not a
+      removal)
 - [ ] **3. Processes**: a command literal `` $`git log -n #{n}` ``: split into words as a
       shell would (quotes, `*` globbing done by Bokoni), each `#{x}` one argument (a
       list: several), never through `sh`, so nothing to escape. Runs at once and

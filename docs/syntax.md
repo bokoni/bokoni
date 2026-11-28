@@ -999,6 +999,51 @@ Sys.exit(2)                                # ends the script with that code
   options of `bokoni` come before it. A first line `#!…` is a comment.
 - Embedded: `Engine::set_args`, `Engine::set_error_output`.
 
+### `Fs`: files and directories (`Caps::FS`)
+
+```ruby
+let conf = Fs.read("~/.config/app.toml")      # the whole file (`~`: the home directory)
+for line in Fs.lines("hosts.txt")             # without their line ends
+  print(line)
+end
+Fs.write("out/report.txt", text)              # replaced, or created
+Fs.append("build.log", "done\n")
+
+Fs.exists("Cargo.toml")                       # also Fs.is_dir, Fs.is_file
+Fs.list("src")                                # names, sorted (`hidden: true` with the `.…` ones)
+Fs.glob("src/**/*.rs")                        # paths, sorted: `*`, `?`, `[a-z]`, `**`
+Fs.size("a.bin")                              # bytes
+Fs.modified("a.bin")                          # seconds since 1970 (float)
+
+Fs.mkdir("out/logs", parents: true)           # mkdir -p
+Fs.copy("a.txt", "backup/")                   # into a directory, as cp; returns where it went
+Fs.copy("assets", "dist/assets", recursive: true)
+Fs.move("draft.md", "posts/")                 # mv
+Fs.remove("tmp", recursive: true)             # rm -r
+Fs.temp_dir()
+```
+
+- An operation that fails raises an error naming the path
+  (`` `Fs.read`: hosts.txt: No such file or directory ``); its `?` variant returns `nil`
+  instead: `Fs.read?`, `Fs.lines?`, `Fs.list?`, `Fs.size?`, `Fs.modified?`, `Fs.remove?`
+  (`rm -f`). A wrong argument is still an error.
+- A glob does not match the names that start with `.`, unless its pattern does.
+
+### `Path`: paths as text
+
+```ruby
+Path.join("src", "lib", "a.rs")    # "src/lib/a.rs"
+Path.name("a/b.tar.gz")            # "b.tar.gz"
+Path.stem("a/b.tar.gz")            # "b.tar"
+Path.ext("a/b.tar.gz")             # "gz" ("" without one)
+Path.parent("a/b/c")               # "a/b" ("." for a name alone, nil for "/")
+Path.parts("/a/b")                 # ["/", "a", "b"]
+Path.normalize("a/./b/../c")       # "a/c"
+Path.is_abs("/etc")                # true
+Path.abs("src")                    # from the current directory (Caps::FS)
+Path.home()                        # (Caps::ENV)
+```
+
 ## Comments
 
 ```ruby

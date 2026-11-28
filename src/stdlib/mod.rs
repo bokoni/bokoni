@@ -5,6 +5,8 @@
 //! embedded engine has none by default. The functions are always declared, so a script
 //! is checked the same way wherever it runs: without the capability, a call is an error.
 
+mod fs;
+mod path;
 mod sys;
 
 use crate::diagnostic::Error;
@@ -67,6 +69,8 @@ pub struct StdFn {
     pub name: &'static str,
     /// Capability it needs (`Caps::NONE`: always allowed).
     pub cap: Caps,
+    /// The named arguments it takes (`recursive`), checked before it runs.
+    pub named: &'static [&'static str],
     pub(crate) f: fn(&mut Runtime, &mut Args) -> R,
 }
 
@@ -79,7 +83,7 @@ impl StdFn {
 
 /// Every function of the standard library.
 pub(crate) fn functions() -> impl Iterator<Item = &'static StdFn> {
-    sys::FNS.iter()
+    sys::FNS.iter().chain(fs::FNS).chain(path::FNS)
 }
 
 /// Modules of the standard library (for name resolution).
@@ -99,15 +103,27 @@ pub(crate) fn call(rt: &mut Runtime, f: &'static StdFn, args: CallArgs, span: Sp
             span,
         ));
     }
+    if let Some((n, _)) = args
+        .named
+        .iter()
+        .find(|(n, _)| !f.named.contains(&rt.interner.resolve(*n)))
+    {
+        return Err(Error::runtime(
+            format!(
+                "`{}`: unknown named argument `{}`",
+                f.call_name(),
+                rt.interner.resolve(*n)
+            ),
+            span,
+        ));
+    }
     let mut a = Args {
         f,
         pos: args.pos,
         named: args.named,
         span,
     };
-    let v = (f.f)(rt, &mut a)?;
-    a.finish(rt)?;
-    Ok(v)
+    (f.f)(rt, &mut a)
 }
 
 /// Arguments of a call, read by the function (each one checked).
@@ -160,7 +176,6 @@ impl Args {
     }
 
     /// Named argument `name` (`recursive: true`), taken out.
-    #[allow(dead_code)] // (used by the next modules)
     pub fn named(&mut self, rt: &Runtime, name: &str) -> Option<Value> {
         let k = self
             .named
@@ -169,7 +184,6 @@ impl Args {
         Some(self.named.remove(k).1)
     }
 
-    #[allow(dead_code)]
     pub fn named_bool(&mut self, rt: &Runtime, name: &str) -> R<bool> {
         match self.named(rt, name) {
             None => Ok(false),
@@ -188,16 +202,5 @@ impl Args {
             )));
         }
         Ok(())
-    }
-
-    /// Named arguments left: not known by the function.
-    fn finish(&self, rt: &Runtime) -> R<()> {
-        match self.named.first() {
-            Some((n, _)) => Err(self.err(format!(
-                "unknown named argument `{}`",
-                rt.interner.resolve(*n)
-            ))),
-            None => Ok(()),
-        }
     }
 }
