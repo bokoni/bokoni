@@ -220,6 +220,10 @@ impl Runtime {
             let sym = interner.intern(f.name);
             globals.define(sym, Value::Function(Rc::new(Function::Std(f))), false);
         }
+        for (name, v) in crate::stdlib::constants() {
+            let sym = interner.intern(name);
+            globals.define(sym, v, false);
+        }
         Runtime {
             interner,
             globals,

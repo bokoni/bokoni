@@ -375,3 +375,118 @@ fn proc_run_sh_and_which() {
         "{r}"
     );
 }
+
+#[test]
+fn string_methods() {
+    assert_eq!(
+        run(
+            "[\" a\\nb \\r\\n\".lines(), \"x  y\\tz\".words(), \"7\".pad_left(3, \"0\"), \
+             \"ab\".pad_right(4) + \"|\", \"abc\".pad_left(2), \"ab\".repeat(3), \"\".repeat(0), \
+             \"héllo\".index_of(\"l\"), \"a\".index_of(\"z\"), \"héllo\".slice(1, 3), \
+             \"héllo\".slice(-2), \"ab\".slice(5), \"  x \".trim_start(), \"  x \".trim_end() + \"|\", \
+             \"abab\".count(\"ab\"), \"v1.2\".remove_prefix(\"v\"), \"a.rs\".remove_suffix(\".rs\"), \
+             \"a\".remove_prefix(\"z\")]",
+            Caps::NONE
+        ),
+        r#"[[" a", "b "], ["x", "y", "z"], "007", "ab  |", "abc", "ababab", "", 2, nil, "éll", "lo", "", "x ", "  x|", 2, "1.2", "a", "a"]"#
+    );
+    // Typed by the static checks.
+    assert_eq!(
+        run(
+            "def f(s: str): int? = s.index_of(\"x\")\nf(\"ax\")",
+            Caps::NONE
+        ),
+        "1"
+    );
+    let r = run("\"a\".pad_left(3, 0)", Caps::NONE);
+    assert!(r.contains("expected type `str`, got `int`"), "{r}");
+    let r = run("\"a\".pad_left(3, \"ab\")", Caps::NONE);
+    assert!(r.contains("the fill must be one character"), "{r}");
+    let r = run("\"a\".repeat(-1)", Caps::NONE);
+    assert!(r.contains("negative count"), "{r}");
+}
+
+#[test]
+fn regular_expressions() {
+    assert_eq!(
+        run(
+            "[Re.test(\"^v\\\\d+\", \"v12\"), Re.test(\"^v\\\\d+\", \"x\"), Re.find(\"\\\\d+\", \"ab 42 7\"), \
+             Re.find(\"\\\\d\", \"ab\"), Re.find_all(\"\\\\d+\", \"ab 42 7\"), \
+             Re.captures(\"(\\\\w+)@(\\\\w+)(x)?\", \"me@host\"), Re.captures(\"(a)\", \"b\"), \
+             Re.captures_all(\"(\\\\d)(\\\\w)\", \"1a 2b\"), \
+             Re.replace(\"(\\\\w+)=(\\\\w+)\", \"a=1 b=2\", \"$2:$1\"), \
+             Re.replace(\"\\\\d+\", \"a1b22\", |m| \"<\" + m[0] + \">\"), \
+             Re.split(\",\\\\s*\", \"a, b,c\"), Re.escape(\"a.b*\")]",
+            Caps::NONE
+        ),
+        r#"[true, false, "42", nil, ["42", "7"], ["me@host", "me", "host", nil], nil, [["1a", "1", "a"], ["2b", "2", "b"]], "1:a 2:b", "a<1>b<22>", ["a", "b", "c"], "a\\.b\\*"]"#
+    );
+    let r = run("Re.test(\"(\", \"x\")", Caps::NONE);
+    assert!(r.contains("`Re.test`: invalid pattern"), "{r}");
+    let r = run("Re.replace(\"a\", \"a\", |m| 1)", Caps::NONE);
+    assert!(r.contains("the function must return a str, got int"), "{r}");
+}
+
+#[test]
+fn json_read_and_written() {
+    assert_eq!(
+        run(
+            "let v = Json.parse(\"{\\\"a\\\": [1, 2.5, \\\"x\\\\u00e9\\\\n\\\", true, null], \\\"b\\\": {\\\"c\\\": -3e2}}\")\n\
+             [v[\"a\"], v[\"b\"][\"c\"], Json.write(v), Json.parse?(\"{oops\"), Json.parse(\"  7 \")]",
+            Caps::NONE
+        ),
+        r#"[[1, 2.5, "xé\n", true, nil], -300.0, "{\"a\":[1,2.5,\"xé\\n\",true,null],\"b\":{\"c\":-300.0}}", nil, 7]"#
+    );
+    let src = "type P\n  x: int = 0\n  y = \"a\"\nend\nenum Color\n  Red\n  Green\nend\n\
+               enum Code: int\n  Ok = 200\nend\n\
+               Json.write({p: P(x: 2), c: Color::Green, k: Code::Ok, t: (1, \"z\"), h: {\"k\" => [1, []]}}, pretty: true)";
+    assert_eq!(
+        run(src, Caps::NONE),
+        "\"{\\n  \\\"p\\\": {\\n    \\\"x\\\": 2,\\n    \\\"y\\\": \\\"a\\\"\\n  },\\n  \\\"c\\\": \\\"Green\\\",\\n  \\\"k\\\": 200,\\n  \\\"t\\\": [\\n    1,\\n    \\\"z\\\"\\n  ],\\n  \\\"h\\\": {\\n    \\\"k\\\": [\\n      1,\\n      []\\n    ]\\n  }\\n}\""
+    );
+    let r = run("Json.parse(\"[1, 2,]\")", Caps::NONE);
+    assert!(
+        r.contains("`Json.parse`: invalid value at line 1, column 7"),
+        "{r}"
+    );
+    let r = run("let l: [any] = [1]\nl.push(l)\nJson.write(l)", Caps::NONE);
+    assert!(r.contains("a structure that contains itself"), "{r}");
+    let r = run("Json.write(|x| x)", Caps::NONE);
+    assert!(r.contains("cannot be written as JSON"), "{r}");
+    let deep = format!("Json.parse(\"{}\")", "[".repeat(100_000));
+    assert!(run(&deep, Caps::NONE).contains("nested too deeply"));
+}
+
+#[test]
+fn time_and_math() {
+    assert_eq!(
+        run(
+            "[Time.format(0), Time.format(951782400.25, \"%F %T.%f %a %b %j %u %s %%\"), \
+             Time.format(-1), Time.parts(1709210096), Time.now() > 1.7e9]",
+            Caps::NONE
+        ),
+        r#"["1970-01-01 00:00:00", "2000-02-29 00:00:00.250 Tue Feb 060 2 951782400 %", "1969-12-31 23:59:59", {year: 2024, month: 2, day: 29, hour: 12, minute: 34, second: 56, weekday: 4}, true]"#
+    );
+    let r = run("Time.format(0, \"%Q\")", Caps::NONE);
+    assert!(r.contains("unknown format `%Q`"), "{r}");
+    assert_eq!(
+        run(
+            "[Math::PI, Math.pow(2, 10), Math.pow(2, -1), Math.pow(2, 0.5), Math.sin(0), \
+             Math.ln(Math::E), Math.atan2(1, 1) * 4, Math.hypot(3, 4), Math.sqrt(16)]",
+            Caps::NONE
+        ),
+        "[3.141592653589793, 1024, 0.5, 1.4142135623730951, 0.0, 1.0, 3.141592653589793, 5.0, 4.0]"
+    );
+    assert_eq!(
+        run(
+            "Math.seed(1)\nlet a = [Math.random_int(1, 6), Math.random()]\n\
+             Math.seed(1)\nlet b = [Math.random_int(1, 6), Math.random()]\n\
+             [a == b, (0...2000).map(|_| Math.random_int(-1, 1)).all(|x| x >= -1 and x <= 1), \
+             (0...2000).map(|_| Math.random()).all(|x| x >= 0.0 and x < 1.0)]",
+            Caps::NONE
+        ),
+        "[true, true, true]"
+    );
+    let r = run("Math.random_int(3, 1)", Caps::NONE);
+    assert!(r.contains("empty range 3..1"), "{r}");
+}

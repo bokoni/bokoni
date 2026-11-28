@@ -1085,6 +1085,78 @@ Proc.run?([…]), Proc.sh?(…)                             # no error if it fai
 Proc.which("git")                                       # its path, nil if not in PATH
 ```
 
+### Strings
+
+Methods of `str` (positions and lengths count characters, not bytes):
+
+```ruby
+"a\nb\r\n".lines()          # ["a", "b"]
+"x  y\tz".words()            # ["x", "y", "z"] (as split())
+"a,b".split(",")             # ["a", "b"]
+"7".pad_left(3, "0")         # "007" (also pad_right; a space by default)
+"ab".repeat(3)               # "ababab"
+"héllo".index_of("l")        # 2, nil if absent
+"héllo".slice(1, 3)          # "éll"; slice(-2): "lo"
+"abab".count("ab")           # 2
+"v1.2".remove_prefix("v")    # "1.2" (also remove_suffix); unchanged if absent
+"  x ".trim()                # also trim_start, trim_end
+"x".upper()                  # also lower, capitalize, reverse, chars
+"abc".contains("b")          # also starts_with, ends_with
+"a-b".replace("-", "+")      # every occurrence
+"42".to_i()                  # also to_f; to_i?() and to_f?() give nil if not a number
+```
+
+### `Re`: regular expressions
+
+The syntax of Rust's `regex`, without Unicode classes (`\d` is `[0-9]`, `\w`
+`[0-9A-Za-z_]`).
+
+```ruby
+Re.test("^v\\d+$", tag)                    # bool
+Re.find("\\d+", "ab 42 7")                  # "42", nil if none
+Re.find_all("\\d+", "ab 42 7")              # ["42", "7"]
+Re.captures("(\\w+)@(\\w+)", "me@host")     # ["me@host", "me", "host"], nil if none
+Re.captures_all("(\\d)(\\w)", "1a 2b")      # [["1a", "1", "a"], ["2b", "2", "b"]]
+Re.replace("(\\w+)=(\\w+)", s, "$2:$1")     # every match ($1, ${name}, $$)
+Re.replace("\\d+", s, |m| "<#{m[0]}>")      # by a function of [match, group 1, …]
+Re.split(",\\s*", "a, b,c")                 # ["a", "b", "c"]
+Re.escape("a.b")                            # "a\\.b"
+```
+
+### `Json`
+
+```ruby
+let conf = Json.parse(Fs.read("package.json"))   # objects → hashes, arrays → lists
+conf["scripts"]["test"]
+Json.parse?(text)                                 # nil if it is not JSON
+Json.write({name: "a", tags: [1, 2]})             # "{\"name\":\"a\",\"tags\":[1,2]}"
+Json.write(config, pretty: true)                  # indented by two spaces
+```
+
+- A number is read as an `int` when written as one (and it fits), a `float` otherwise.
+- Written: hashes, records and objects (their fields, in order) as objects, lists and
+  tuples as arrays, a variant as its value (an enum with values) or its name; a
+  function, a non-finite float, or a structure that contains itself is an error.
+
+### `Time` and `Math`
+
+```ruby
+let t0 = Time.now()                         # seconds since 1970 (UTC), a float
+Time.sleep(0.5)
+print("took #{Time.now() - t0} s")
+Time.format(t0)                             # "2026-11-28 14:03:59" (UTC)
+Time.format(t0, "%F %T.%f")                 # %Y %m %d %H %M %S %f %j %u %a %b %F %T %s %%
+Time.parts(t0)                              # {year, month, day, hour, minute, second, weekday}
+
+Math::PI                                    # also Math::E
+Math.sqrt(2)                                # also 2.sqrt(); sin cos tan asin acos atan atan2
+Math.pow(2, 10)                             # 1024 (an int when both are and it fits)
+Math.ln(x)                                  # also exp, log10, log2, hypot(3, 4)
+Math.random()                               # [0, 1); not for secrets
+Math.random_int(1, 6)                       # both included
+Math.seed(42)                               # the same numbers each time
+```
+
 ## Comments
 
 ```ruby

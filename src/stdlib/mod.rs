@@ -6,9 +6,13 @@
 //! is checked the same way wherever it runs: without the capability, a call is an error.
 
 mod fs;
+mod json;
+mod math;
 mod path;
 mod proc;
+mod re;
 mod sys;
+mod time;
 
 use crate::diagnostic::Error;
 use crate::intern::Symbol;
@@ -89,11 +93,23 @@ pub(crate) fn functions() -> impl Iterator<Item = &'static StdFn> {
         .chain(fs::FNS)
         .chain(path::FNS)
         .chain(proc::FNS)
+        .chain(re::FNS)
+        .chain(json::FNS)
+        .chain(time::FNS)
+        .chain(math::FNS)
+}
+
+/// Constants of the standard library (`Math::PI`).
+pub(crate) fn constants() -> Vec<(&'static str, Value)> {
+    math::constants()
 }
 
 /// Modules of the standard library (for name resolution).
 pub(crate) fn modules() -> impl Iterator<Item = &'static str> {
-    functions().filter_map(|f| f.name.split_once("::").map(|(m, _)| m))
+    functions()
+        .map(|f| f.name)
+        .chain(constants().into_iter().map(|(n, _)| n))
+        .filter_map(|n| n.split_once("::").map(|(m, _)| m))
 }
 
 /// Calls `f`, if the host allows it.
@@ -175,6 +191,24 @@ impl Args {
         match self.pos.get(i) {
             Some(Value::Str(s)) => Ok(s.to_string()),
             Some(v) => Err(self.type_err(&Self::nth(i), "a str", v)),
+            None => Err(self.err(format!("missing {}", Self::nth(i)))),
+        }
+    }
+
+    pub fn int(&self, i: usize) -> R<i64> {
+        match self.pos.get(i) {
+            Some(Value::Int(n)) => Ok(*n),
+            Some(v) => Err(self.type_err(&Self::nth(i), "an int", v)),
+            None => Err(self.err(format!("missing {}", Self::nth(i)))),
+        }
+    }
+
+    /// A number (an `int` as a `float`).
+    pub fn num(&self, i: usize) -> R<f64> {
+        match self.pos.get(i) {
+            Some(Value::Int(n)) => Ok(*n as f64),
+            Some(Value::Float(f)) => Ok(*f),
+            Some(v) => Err(self.type_err(&Self::nth(i), "a number", v)),
             None => Err(self.err(format!("missing {}", Self::nth(i)))),
         }
     }

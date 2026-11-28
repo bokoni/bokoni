@@ -23,6 +23,7 @@ serde = { version = "1", optional = true }
 stacker = "0.1"
 wasm-encoder = { version = "0.262", optional = true }
 target-lexicon = { version = "0.13", optional = true }
+regex-lite = "0.1"
 
 [profile.release]
 debug = 1

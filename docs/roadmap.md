@@ -619,15 +619,18 @@ Phases, each its own commits:
       the message); `` $`…`? `` returns the result anyway. `Proc.run([prog, args…], cwd:,
       env:, input:, live:)`, `Proc.sh("…")` through the shell on purpose, their `?`
       variants, `Proc.which`
-- [ ] **4. Text and data**: `lines`, `words`, `pad_left` / `pad_right`, `repeat`,
-      `index_of`, `slice`, `format`; regular expressions (`Re.new`, `=~`, `matches`,
-      `captures`, `replace_all`); `Json.parse` / `Json.write` (to hashes, lists,
-      records; typed with `as`); `Time.now`, durations, `Time.sleep`; `Math`
-      (`pi`, `sin`, `pow`, `log`, `random`)
+- [x] **4. Text and data**: methods of `str` `lines`, `words`, `pad_left` / `pad_right`,
+      `repeat`, `index_of`, `slice`, `count`, `trim_start` / `trim_end`, `remove_prefix`
+      / `remove_suffix` (typed by the static checks); `Re` (`regex-lite`, compiled
+      patterns cached): `test`, `find`, `find_all`, `captures`, `captures_all`,
+      `replace` (`$1`, or a function), `split`, `escape`; `Json.parse` (written by hand,
+      nesting limited) / `Json.parse?` / `Json.write` (`pretty:`; the conventions of
+      `serialize.rs`); `Time.now`, `sleep`, `format`, `parts` (UTC); `Math` (`PI`, `E`,
+      trigonometry, `exp`, `ln`, `pow`, `hypot`, `random`, `random_int`, `seed`)
 
 ### Next
 
-The standard library (v0.21).
+Nothing planned.
 
 ## Decisions that commit the JIT
 

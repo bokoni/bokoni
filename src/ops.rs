@@ -56,6 +56,10 @@ methods! {
     Upper = "upper", Lower = "lower", Capitalize = "capitalize", Trim = "trim",
     Split = "split", StartsWith = "starts_with", EndsWith = "ends_with",
     Replace = "replace", Chars = "chars", ToI = "to_i", ToF = "to_f",
+    Lines = "lines", Words = "words", PadLeft = "pad_left", PadRight = "pad_right",
+    Repeat = "repeat", IndexOf = "index_of", Slice = "slice", TrimStart = "trim_start",
+    TrimEnd = "trim_end", Count = "count", RemovePrefix = "remove_prefix",
+    RemoveSuffix = "remove_suffix",
     ToIOpt = "to_i?", ToFOpt = "to_f?",
     Abs = "abs", Floor = "floor", Ceil = "ceil", Round = "round", Sqrt = "sqrt",
     Call = "call", ToList = "to_list", IsNil = "nil?", RespondsTo = "responds_to?",
@@ -500,6 +504,123 @@ impl Runtime {
                         .collect(),
                 ))
             }
+            (M::Lines | M::Words, Value::Str(s)) => {
+                n(0)?;
+                let parts: Vec<Value> = match m {
+                    M::Lines => s.lines().map(Value::str).collect(),
+                    _ => s.split_whitespace().map(Value::str).collect(),
+                };
+                Ok(Value::list(parts))
+            }
+            (M::TrimStart | M::TrimEnd, Value::Str(s)) => {
+                n(0)?;
+                Ok(Value::str(match m {
+                    M::TrimStart => s.trim_start(),
+                    _ => s.trim_end(),
+                }))
+            }
+            (M::PadLeft | M::PadRight, Value::Str(s)) => {
+                if args.is_empty() || args.len() > 2 {
+                    return rt_err(
+                        format!("`{mname}(width, fill?)` expects 1 or 2 arguments"),
+                        span,
+                    );
+                }
+                let width = expect_int(&args[0], mname, span)?;
+                let fill = match args.get(1) {
+                    Some(f) => {
+                        let f = expect_str(f, mname, span)?;
+                        let mut c = f.chars();
+                        match (c.next(), c.next()) {
+                            (Some(ch), None) => ch,
+                            _ => {
+                                return rt_err(
+                                    format!("`{mname}`: the fill must be one character"),
+                                    span,
+                                );
+                            }
+                        }
+                    }
+                    None => ' ',
+                };
+                let len = s.chars().count() as i64;
+                let pad: String =
+                    std::iter::repeat_n(fill, (width - len).max(0) as usize).collect();
+                Ok(Value::Str(
+                    match m {
+                        M::PadLeft => format!("{pad}{s}"),
+                        _ => format!("{s}{pad}"),
+                    }
+                    .into(),
+                ))
+            }
+            (M::Repeat, Value::Str(s)) => {
+                n(1)?;
+                let k = expect_int(&args[0], mname, span)?;
+                if k < 0 {
+                    return rt_err(format!("`repeat`: negative count {k}"), span);
+                }
+                if (s.len() as u128) * (k as u128) > (1 << 30) {
+                    return rt_err("`repeat`: the string would be too long", span);
+                }
+                Ok(Value::Str(s.repeat(k as usize).into()))
+            }
+            (M::IndexOf, Value::Str(s)) => {
+                n(1)?;
+                let sub = expect_str(&args[0], mname, span)?;
+                Ok(match s.find(&*sub) {
+                    Some(b) => Value::Int(s[..b].chars().count() as i64),
+                    None => Value::Nil,
+                })
+            }
+            (M::Count, Value::Str(s)) => {
+                n(1)?;
+                let sub = expect_str(&args[0], mname, span)?;
+                if sub.is_empty() {
+                    return rt_err("`count`: the substring is empty", span);
+                }
+                Ok(Value::Int(s.matches(&*sub).count() as i64))
+            }
+            (M::RemovePrefix | M::RemoveSuffix, Value::Str(s)) => {
+                n(1)?;
+                let p = expect_str(&args[0], mname, span)?;
+                let out = match m {
+                    M::RemovePrefix => s.strip_prefix(&*p),
+                    _ => s.strip_suffix(&*p),
+                };
+                Ok(match out {
+                    Some(o) => Value::str(o),
+                    None => recv.clone(),
+                })
+            }
+            (M::Slice, Value::Str(s)) => {
+                if args.is_empty() || args.len() > 2 {
+                    return rt_err("`slice(start, len?)` expects 1 or 2 arguments", span);
+                }
+                let chars: Vec<char> = s.chars().collect();
+                let n = chars.len() as i64;
+                let mut start = expect_int(&args[0], mname, span)?;
+                if start < 0 {
+                    start += n;
+                }
+                let start = start.clamp(0, n);
+                let end = match args.get(1) {
+                    Some(l) => {
+                        let l = expect_int(l, mname, span)?;
+                        if l < 0 {
+                            return rt_err(format!("`slice`: negative length {l}"), span);
+                        }
+                        start.saturating_add(l).min(n)
+                    }
+                    None => n,
+                };
+                Ok(Value::Str(
+                    chars[start as usize..end as usize]
+                        .iter()
+                        .collect::<String>()
+                        .into(),
+                ))
+            }
             (M::ToI, Value::Str(s)) => {
                 n(0)?;
                 match s.trim().parse::<i64>() {
@@ -842,6 +963,16 @@ fn arity(name: &str, args: &[Value], n: usize, span: Span) -> R<()> {
         ),
         span,
     )
+}
+
+fn expect_int(v: &Value, method: &str, span: Span) -> R<i64> {
+    match v {
+        Value::Int(i) => Ok(*i),
+        _ => type_err(
+            format!("`{method}` expects an integer, got {}", v.type_name()),
+            span,
+        ),
+    }
 }
 
 fn expect_str(v: &Value, method: &str, span: Span) -> R<Str> {

@@ -402,6 +402,18 @@ pub(crate) const STR_METHODS: &[&str] = &[
     "to_f",
     "to_i?",
     "to_f?",
+    "lines",
+    "words",
+    "pad_left",
+    "pad_right",
+    "repeat",
+    "index_of",
+    "slice",
+    "trim_start",
+    "trim_end",
+    "count",
+    "remove_prefix",
+    "remove_suffix",
     "to_s",
     "inspect",
 ];
@@ -4133,8 +4145,35 @@ impl Checker<'_> {
             ("is_empty", _) if str_ty || matches!(r, Ty::List(_) | Ty::Hash(..)) => {
                 Some((vec![], Ty::Bool))
             }
-            ("upper" | "lower" | "capitalize" | "trim" | "reverse", _) if str_ty => {
-                Some((vec![], Ty::Str))
+            (
+                "upper" | "lower" | "capitalize" | "trim" | "reverse" | "trim_start" | "trim_end",
+                _,
+            ) if str_ty => Some((vec![], Ty::Str)),
+            ("lines" | "words", _) if str_ty => Some((vec![], Ty::List(Box::new(Ty::Str)))),
+            ("repeat", _) if str_ty => Some((vec![Ty::Int], Ty::Str)),
+            ("index_of", _) if str_ty => Some((vec![Ty::Str], Ty::optional(Ty::Int))),
+            ("count", _) if str_ty => Some((vec![Ty::Str], Ty::Int)),
+            ("remove_prefix" | "remove_suffix", _) if str_ty => Some((vec![Ty::Str], Ty::Str)),
+            ("pad_left" | "pad_right" | "slice", _) if str_ty => {
+                if count == 0 || count > 2 {
+                    let a = if n == "slice" {
+                        "start, len?"
+                    } else {
+                        "width, fill?"
+                    };
+                    self.error(format!("`{n}({a})` expects 1 or 2 arguments"), span);
+                }
+                for (k, e) in exprs.iter().enumerate() {
+                    if let Some(e) = e {
+                        let t = if k == 1 && n != "slice" {
+                            Ty::Str
+                        } else {
+                            Ty::Int
+                        };
+                        self.expect(*e, &t, "");
+                    }
+                }
+                return Ty::Str;
             }
             ("contains" | "starts_with" | "ends_with", _) if str_ty => {
                 Some((vec![Ty::Str], Ty::Bool))
