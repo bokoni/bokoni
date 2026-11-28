@@ -7,6 +7,7 @@
 
 mod fs;
 mod path;
+mod proc;
 mod sys;
 
 use crate::diagnostic::Error;
@@ -83,7 +84,11 @@ impl StdFn {
 
 /// Every function of the standard library.
 pub(crate) fn functions() -> impl Iterator<Item = &'static StdFn> {
-    sys::FNS.iter().chain(fs::FNS).chain(path::FNS)
+    sys::FNS
+        .iter()
+        .chain(fs::FNS)
+        .chain(path::FNS)
+        .chain(proc::FNS)
 }
 
 /// Modules of the standard library (for name resolution).
@@ -94,14 +99,17 @@ pub(crate) fn modules() -> impl Iterator<Item = &'static str> {
 /// Calls `f`, if the host allows it.
 pub(crate) fn call(rt: &mut Runtime, f: &'static StdFn, args: CallArgs, span: Span) -> R {
     if !rt.caps.contains(f.cap) {
-        return Err(Error::runtime(
+        let msg = if f.name.contains('$') {
+            // (A command literal.)
+            format!("the host does not allow {}", f.cap.describe())
+        } else {
             format!(
                 "`{}`: the host does not allow {}",
                 f.call_name(),
                 f.cap.describe()
-            ),
-            span,
-        ));
+            )
+        };
+        return Err(Error::runtime(msg, span));
     }
     if let Some((n, _)) = args
         .named
@@ -136,6 +144,10 @@ pub(crate) struct Args {
 
 impl Args {
     pub fn err(&self, msg: impl std::fmt::Display) -> Error {
+        // (A command literal: the message names the command.)
+        if self.f.name.contains('$') {
+            return Error::runtime(msg.to_string(), self.span);
+        }
         Error::runtime(format!("`{}`: {msg}", self.f.call_name()), self.span)
     }
 

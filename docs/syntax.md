@@ -1044,6 +1044,47 @@ Path.abs("src")                    # from the current directory (Caps::FS)
 Path.home()                        # (Caps::ENV)
 ```
 
+### Commands: `` $`…` `` and `Proc` (`Caps::PROC`)
+
+```ruby
+$`cargo build --release`                   # alone on its line: its output shown as it goes
+
+let n = 5
+let log = $`git log -n #{n} --oneline`     # used: its output captured
+print(log.out)                             # {out, err, code, ok}; `out` without its last line end
+
+let dir = "my docs"
+$`ls -la #{dir}`                           # ls gets 2 arguments: -la, "my docs"
+let files = ["a.txt", "b c.txt"]
+$`wc -l #{files}`                          # a list: one argument per element
+$`cat *.md | grep -c TODO > count.txt`     # globs, pipes, redirections
+$`make test 2>&1 | tee test.log`
+
+let r = $`git diff --quiet`?               # `?`: no error if it fails
+if not r.ok then print("changes: code #{r.code}") end
+```
+
+- No shell runs the command: its text is split into words here, as `sh` would (quotes
+  `'…'` and `"…"`, `\`, `~`, `*` `?` `[…]` matched against the files, an error if none
+  matches). Each `#{…}` is one argument, never split nor matched again, so nothing needs
+  escaping; a list is one argument per element (a word of its own).
+- `|` pipes; `<`, `>`, `>>`, `2>`, `2>>`, `2>&1` redirect. Not `&&`, `;`, `&` nor `$VAR`:
+  the script does that (`#{Sys.env("HOME")}`), or `Proc.sh` runs a shell on purpose.
+- A command that ends with a code other than 0 (or is not found) raises an error with
+  the end of what it wrote to its error output; with `?` it returns its result anyway
+  (code 127 if not found). The code of a pipe is that of its last command.
+- Captured, its output and error output are in `out` and `err`; alone on its line, they
+  go to the script's (`print`'s, `eprint`'s) as they come.
+
+```ruby
+Proc.run(["git", "commit", "-m", msg])                 # the program and its arguments
+Proc.run(["npm", "test"], cwd: "web", env: {CI: "1"}, live: true)
+Proc.run(["sort"], input: "b\na\n").out               # "a\nb"
+Proc.sh("make && make install")                         # through `sh -c` (`cmd /C` on Windows)
+Proc.run?([…]), Proc.sh?(…)                             # no error if it fails
+Proc.which("git")                                       # its path, nil if not in PATH
+```
+
 ## Comments
 
 ```ruby

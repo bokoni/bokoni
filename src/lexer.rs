@@ -8,6 +8,10 @@
 //! `StrHead("a #{)`, `x`, `StrMid(} b #{)`, `y`, `StrTail(} c")`.
 //! A string without interpolation gives a single `Str` token.
 //!
+//! A command literal, `` $`git log -n #{n}` ``: `Cmd`, or `CmdHead` then as a string
+//! (`StrMid`, `StrTail` ending with `` ` ``); its text is kept as written (the shell's
+//! quoting rules apply when it runs).
+//!
 //! Line ends: a `Newline` ends a statement. It is dropped after a token that cannot end
 //! an expression (operator, `,`, `(`…), or when the next line starts with `.` (method
 //! chaining).
@@ -24,6 +28,10 @@ pub enum TokenKind {
     StrHead,
     StrMid,
     StrTail,
+    /// `` $`ls -la` ``
+    Cmd,
+    /// `` $`ls #{ `` (then as a string: `StrMid`, `StrTail`)
+    CmdHead,
     Ident,
     /// `@name`
     IVar,
@@ -161,6 +169,7 @@ impl TokenKind {
                 | Or
                 | Not
                 | StrHead
+                | CmdHead
                 | StrMid
         )
     }
@@ -173,6 +182,7 @@ impl TokenKind {
             Float => "a float",
             Str | StrHead => "a string",
             StrMid | StrTail => "the rest of a string",
+            Cmd | CmdHead => "a command",
             Ident => "an identifier",
             IVar => "an `@…` attribute",
             Let => "`let`",
@@ -354,8 +364,9 @@ pub fn tokenize(src: &str) -> Result<Vec<Token>> {
 pub struct Lexer<'a> {
     src: &'a [u8],
     pos: usize,
-    /// Brace depth of each open `#{` interpolation.
-    interp: Vec<u32>,
+    /// Brace depth of each open `#{` interpolation, and the byte that closes the
+    /// literal it is in (`"`, `` ` ``).
+    interp: Vec<(u32, u8)>,
     /// Kind of the last token produced (line-end rules). `Newline` at the start: blank
     /// lines at the top of the file are skipped.
     last: TokenKind,
@@ -495,10 +506,14 @@ impl Lexer<'_> {
                 }
                 b'"' => {
                     self.pos += 1;
-                    return self.string(start, true);
+                    return self.string(start, true, b'"');
+                }
+                b'$' if self.peek_at(1) == b'`' => {
+                    self.pos += 2;
+                    return self.string(start, true, b'`');
                 }
                 b'{' => {
-                    if let Some(depth) = self.interp.last_mut() {
+                    if let Some((depth, _)) = self.interp.last_mut() {
                         *depth += 1;
                     }
                     self.pos += 1;
@@ -507,11 +522,11 @@ impl Lexer<'_> {
                 b'}' => {
                     self.pos += 1;
                     match self.interp.last_mut() {
-                        Some(0) => {
+                        Some(&mut (0, close)) => {
                             self.interp.pop();
-                            return self.string(start, false);
+                            return self.string(start, false, close);
                         }
-                        Some(depth) => *depth -= 1,
+                        Some((depth, _)) => *depth -= 1,
                         None => {}
                     }
                     return Ok(self.token(RBrace, start));
@@ -587,26 +602,42 @@ impl Lexer<'_> {
         !(self.src.get(p) == Some(&b'.') && self.src.get(p + 1) != Some(&b'.'))
     }
 
-    /// Reads a string segment, after `"` (`from_quote`) or after the `}` of an interpolation.
-    fn string(&mut self, start: usize, from_quote: bool) -> Result<Token> {
+    /// Reads a string segment, after `"` or `` $` `` (`from_quote`) or after the `}` of an
+    /// interpolation, up to `close`.
+    fn string(&mut self, start: usize, from_quote: bool, close: u8) -> Result<Token> {
         use TokenKind::*;
+        let cmd = close == b'`';
         loop {
             match self.src.get(self.pos) {
                 None => {
-                    let mut e =
-                        Error::syntax("unclosed string", Span::new(start as u32, self.pos as u32));
+                    let what = if cmd {
+                        "unclosed command"
+                    } else {
+                        "unclosed string"
+                    };
+                    let mut e = Error::syntax(what, Span::new(start as u32, self.pos as u32));
                     e.incomplete = true;
                     return Err(e);
                 }
-                Some(b'"') => {
+                Some(&c) if c == close => {
                     self.pos += 1;
-                    return Ok(self.token(if from_quote { Str } else { StrTail }, start));
+                    let kind = match (from_quote, cmd) {
+                        (true, true) => Cmd,
+                        (true, false) => Str,
+                        _ => StrTail,
+                    };
+                    return Ok(self.token(kind, start));
                 }
                 Some(b'\\') => self.pos += 2,
                 Some(b'#') if self.peek_at(1) == b'{' => {
                     self.pos += 2;
-                    self.interp.push(0);
-                    return Ok(self.token(if from_quote { StrHead } else { StrMid }, start));
+                    self.interp.push((0, close));
+                    let kind = match (from_quote, cmd) {
+                        (true, true) => CmdHead,
+                        (true, false) => StrHead,
+                        _ => StrMid,
+                    };
+                    return Ok(self.token(kind, start));
                 }
                 Some(_) => self.pos += 1,
             }

@@ -189,7 +189,12 @@ fn list_opt(rt: &mut Runtime, a: &mut Args) -> R {
 fn glob(_: &mut Runtime, a: &mut Args) -> R {
     a.at_most(1)?;
     let pat = a.str(0)?;
-    let full = expand(&pat).to_string_lossy().replace('\\', "/");
+    Ok(strs(glob_paths(&pat)))
+}
+
+/// The paths that match `pat`, sorted.
+pub(super) fn glob_paths(pat: &str) -> Vec<String> {
+    let full = expand(pat).to_string_lossy().replace('\\', "/");
     let (root, shown) = if full.starts_with('/') {
         (PathBuf::from("/"), "/".to_string())
     } else {
@@ -203,7 +208,7 @@ fn glob(_: &mut Runtime, a: &mut Args) -> R {
     walk(&root, &shown, &segs, &mut out);
     out.sort();
     out.dedup();
-    Ok(strs(out))
+    out
 }
 
 fn walk(dir: &Path, shown: &str, segs: &[&str], out: &mut Vec<String>) {

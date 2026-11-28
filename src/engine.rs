@@ -153,11 +153,13 @@ impl Engine {
     /// Redirects the output of `print` (default: standard output).
     pub fn set_output(&mut self, f: impl FnMut(&str) + 'static) {
         self.rt.output = Box::new(f);
+        self.rt.out_is_stdout = false;
     }
 
     /// Redirects the output of `eprint` (default: standard error).
     pub fn set_error_output(&mut self, f: impl FnMut(&str) + 'static) {
         self.rt.err_output = Box::new(f);
+        self.rt.err_is_stderr = false;
     }
 
     /// Lets scripts do `caps` to the system (none by default): read the environment

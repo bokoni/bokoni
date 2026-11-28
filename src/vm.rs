@@ -145,6 +145,10 @@ pub struct Runtime {
     pub output: Box<dyn FnMut(&str)>,
     /// Output of `eprint` (default: standard error).
     pub err_output: Box<dyn FnMut(&str)>,
+    /// `output` / `err_output` are the process's own streams (not redirected by the
+    /// host): a command run `live` writes to them directly.
+    pub out_is_stdout: bool,
+    pub err_is_stderr: bool,
     /// What scripts may do to the system (`Engine::allow`).
     pub caps: crate::stdlib::Caps,
     /// `Sys.args()`.
@@ -221,6 +225,8 @@ impl Runtime {
             globals,
             output: Box::new(|s| print!("{s}")),
             err_output: Box::new(|s| eprint!("{s}")),
+            out_is_stdout: true,
+            err_is_stderr: true,
             caps: crate::stdlib::Caps::NONE,
             script_args: Vec::new(),
             max_depth: 1000,

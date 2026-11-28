@@ -227,3 +227,151 @@ fn paths_as_text() {
         "true"
     );
 }
+
+/// What `src` prints (`print` and the output of commands run live) and its result.
+#[cfg(unix)]
+fn shell(src: &str) -> String {
+    let out = Rc::new(RefCell::new(String::new()));
+    let mut e = Engine::new();
+    let o = out.clone();
+    e.set_output(move |s| o.borrow_mut().push_str(s));
+    e.set_error_output(|_| {});
+    e.allow(Caps::ALL);
+    let r = match e.eval(src) {
+        Ok(v) => e.inspect(&v),
+        Err(err) => err.render(src, "test"),
+    };
+    format!("{}{r}", out.borrow())
+}
+
+#[cfg(unix)]
+#[test]
+fn command_words_and_interpolation() {
+    // Each value one argument, never split again nor globbed; a list one per element.
+    assert_eq!(
+        shell(
+            "let x = \"a b *\"\nlet xs = [\"1\", 2, \"3 4\"]\n\
+             $`printf '[%s]' #{x} #{xs} pre#{x}post`.out"
+        ),
+        r#""[a b *][1][2][3 4][prea b *post]""#
+    );
+    // Quotes, escapes, `~`.
+    assert_eq!(
+        shell(r#"$`printf '[%s]' 'a  b' "c \"d\" $e" f\ g "" ~/x '~'`.out"#),
+        format!(
+            "\"[a  b][c \\\"d\\\" $e][f g][][{}/x][~]\"",
+            std::env::var("HOME").unwrap()
+        )
+    );
+    let r = shell("$`echo $HOME`");
+    assert!(
+        r.contains("`$` in a command: interpolate with `#{…}`"),
+        "{r}"
+    );
+    let r = shell("$`a && b`");
+    assert!(
+        r.contains("`&` in a command: run the commands one after the other"),
+        "{r}"
+    );
+    let r = shell("$`echo 'open`");
+    assert!(r.contains("unclosed quote"), "{r}");
+    let r = shell("let l = [1]\n$`echo x#{l}`");
+    assert!(r.contains("must be a word of its own"), "{r}");
+    let r = shell("$`echo #{nil}`");
+    assert!(r.contains("`nil` interpolated in a command"), "{r}");
+}
+
+#[cfg(unix)]
+#[test]
+fn command_results_and_failures() {
+    assert_eq!(
+        shell("let r = $`sh -c 'echo out; echo err >&2; exit 3'`?\n[r.out, r.err, r.code, r.ok]"),
+        r#"["out", "err", 3, false]"#
+    );
+    assert_eq!(shell("$`true`?.ok"), "true");
+    let r = shell("let r = $`sh -c 'echo bad >&2; exit 2'`");
+    assert!(
+        r.contains("`sh -c 'echo bad >&2; exit 2'` failed with code 2:\nbad"),
+        "{r}"
+    );
+    let r = shell("let r = $`no-such-program-bk`");
+    assert!(r.contains("no-such-program-bk: command not found"), "{r}");
+    assert_eq!(shell("$`no-such-program-bk`?.code"), "127");
+    // Caught by `rescue`.
+    assert_eq!(
+        shell("begin\n  let r = $`false`\nrescue e\n  e.message\nend"),
+        r#""`false` failed with code 1""#
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn command_alone_on_its_line_shows_its_output() {
+    assert_eq!(
+        shell("$`echo one`\n$`printf 'two\\nthree\\n'`\n1"),
+        "one\ntwo\nthree\n1"
+    );
+    // Captured otherwise.
+    assert_eq!(shell("let r = $`echo one`\nr.out"), "\"one\"");
+    // A failure is still an error, unless `?`.
+    let r = shell("$`sh -c 'exit 4'`\n1");
+    assert!(r.contains("failed with code 4"), "{r}");
+    assert_eq!(shell("$`sh -c 'exit 4'`?\n1"), "1");
+}
+
+#[cfg(unix)]
+#[test]
+fn pipes_redirections_and_globs() {
+    let d = temp("proc");
+    let src = format!(
+        "let d = \"{d}\"\n\
+         Fs.write(\"#{{d}}/b.txt\", \"b\\na\\nc\\n\")\n\
+         Fs.write(\"#{{d}}/a.txt\", \"x\")\n\
+         Fs.write(\"#{{d}}/s*.txt\", \"star\")\n\
+         let r = [$`sort #{{d}}/b.txt | head -n 2 | tr '\\n' ,`.out, $`sort < #{{d}}/b.txt`.out]\n\
+         let r2 = $`echo one > #{{d}}/o.txt`\n\
+         let r3 = $`echo two >> #{{d}}/o.txt`\n\
+         r.push(Fs.read(\"#{{d}}/o.txt\"))\n\
+         r.push($`sh -c 'echo e >&2' 2>&1`.out)\n\
+         let r4 = $`sh -c 'echo e2 >&2' 2> #{{d}}/e.txt`\n\
+         r.push(Fs.read(\"#{{d}}/e.txt\"))\n\
+         r.push($`ls #{{d}}/*.txt`.out.split(\"\\n\").len())\n\
+         Fs.write(\"#{{d}}/sz.txt\", \"z\")\n\
+         let w = d + \"/s*\"\n\
+         r.push($`cat #{{w}}.txt`.out)\n\
+         Fs.remove(d, recursive: true)\n\
+         r"
+    );
+    assert_eq!(
+        shell(&src),
+        r#"["a,b,", "a\nb\nc", "one\ntwo\n", "e", "e2\n", 5, "star"]"#
+    );
+    let r = shell(&format!("$`ls {d}-none/*.zz`"));
+    assert!(r.contains("no file matches"), "{r}");
+}
+
+#[cfg(unix)]
+#[test]
+fn proc_run_sh_and_which() {
+    assert_eq!(
+        shell(
+            "[Proc.run([\"printf\", \"[%s]\", \"a b\", 1]).out, Proc.run([\"cat\"], input: \"fed\").out, \
+             Proc.run([\"sh\", \"-c\", \"echo $BK_V\"], env: {BK_V: \"v\"}).out, \
+             Proc.run([\"pwd\"], cwd: \"/\").out, Proc.sh(\"echo a && echo b\").out, \
+             Proc.sh?(\"exit 5\").code, Proc.which(\"sh\") != nil, Proc.which(\"no-such-bk\")]"
+        ),
+        r#"["[a b][1]", "fed", "v", "/", "a\nb", 5, true, nil]"#
+    );
+    assert_eq!(
+        shell("Proc.run([\"echo\", \"hi\"], live: true)\n1"),
+        "hi\n1"
+    );
+    let r = shell("Proc.run(\"ls -la\")");
+    assert!(r.contains("a list (`[\"git\", \"status\"]`)"), "{r}");
+    // Not allowed: an error before anything runs.
+    let r = run("let r = $`echo hi`", Caps::FS | Caps::ENV);
+    assert!(
+        r.contains("the host does not allow running programs (`Caps::PROC`)"),
+        "{r}"
+    );
+}

@@ -230,7 +230,9 @@ impl Tracker {
     fn feed(&mut self, t: Token) {
         let top = self.stack.last().copied();
         match t.kind {
-            T::LParen | T::LBracket | T::LBrace | T::AtLBracket | T::StrHead => self.brackets += 1,
+            T::LParen | T::LBracket | T::LBrace | T::AtLBracket | T::StrHead | T::CmdHead => {
+                self.brackets += 1
+            }
             T::RParen | T::RBracket | T::RBrace | T::StrTail => {
                 self.brackets = (self.brackets - 1).max(0)
             }
@@ -1148,6 +1150,19 @@ impl Parser<'_, '_> {
     /// Expression followed by optional modifiers: `expr if cond`, `expr unless cond`.
     fn expr_stmt(&mut self) -> Result<ExprId> {
         let mut e = self.expr()?;
+        // A command alone on its line: its output shown as it goes, as in a shell.
+        if let ExprKind::MethodCall { name, .. } = self.ast.kind(e)
+            && let Some(live) = match self.interner.resolve(name) {
+                "$cmd" => Some("$run"),
+                "$cmd?" => Some("$run?"),
+                _ => None,
+            }
+        {
+            let live = self.interner.intern(live);
+            if let ExprKind::MethodCall { name, .. } = &mut self.ast.expr_mut(e).kind {
+                *name = live;
+            }
+        }
         while matches!(self.peek(), T::If | T::Unless) {
             let negate = self.bump().kind == T::Unless;
             let mut cond = self.expr()?;
@@ -2536,6 +2551,7 @@ impl Parser<'_, '_> {
                 ExprKind::Str(self.str_symbol(t)?)
             }
             T::StrHead => return self.interpolation(),
+            T::Cmd | T::CmdHead => return self.command(),
             T::True => {
                 self.bump();
                 ExprKind::Bool(true)
@@ -2784,6 +2800,80 @@ impl Parser<'_, '_> {
         self.s_entries.truncate(base);
         let span = self.span_from(start);
         Ok(self.mk(ExprKind::Hash(entries), span))
+    }
+
+    /// `` $`git log -n #{n}` ``: `Proc.$cmd(text, [n])`, the text as written with a
+    /// `\u{1}` in place of each interpolation (split into words when it runs, each value
+    /// one argument); `` $`…`? `` (no error for a failed command): `Proc.$cmd?`.
+    fn command(&mut self) -> Result<ExprId> {
+        let head = self.bump();
+        let mut text = Self::str_inner(head).text(self.src).to_string();
+        let base = self.s_exprs.len();
+        let mut last = head;
+        if head.kind == T::CmdHead {
+            let saved = std::mem::replace(&mut self.no_do, false);
+            let r = (|| -> Result<()> {
+                loop {
+                    self.skip_newlines();
+                    let e = self.expr()?;
+                    self.s_exprs.push(e);
+                    text.push('\u{1}');
+                    self.skip_newlines();
+                    let t = self.tok();
+                    if !matches!(t.kind, T::StrMid | T::StrTail) {
+                        return self.error_here(format!(
+                            "expected `}}` to close the interpolation, found {}",
+                            self.found()
+                        ));
+                    }
+                    self.bump();
+                    text.push_str(Self::str_inner(t).text(self.src));
+                    last = t;
+                    if t.kind == T::StrTail {
+                        return Ok(());
+                    }
+                }
+            })();
+            self.no_do = saved;
+            r?;
+        }
+        let span = head.span.to(last.span);
+        if text.contains('\u{1}') && text.matches('\u{1}').count() != self.s_exprs.len() - base {
+            return Err(Error::syntax("invalid character in a command", span));
+        }
+        // (`` $`…`?.code ``: the `?` of the command, then a field.)
+        let span = if self.at(T::QuestionDot) && self.tok().span.start == span.end {
+            span.to(self.tok().span)
+        } else {
+            self.question_suffix(span)
+        };
+        let opt = span != head.span.to(last.span);
+        let holes = self.take_exprs(base);
+        let list = self.mk(ExprKind::List(holes), span);
+        let sym = self.interner.intern(&text);
+        let lit = self.mk(ExprKind::Str(sym), span);
+        let proc_ = self.interner.intern("Proc");
+        let recv = self.mk(ExprKind::Ident(proc_), span);
+        let name = self.interner.intern(if opt { "$cmd?" } else { "$cmd" });
+        let args = self.ast.alloc(&[
+            Arg {
+                name: None,
+                value: lit,
+            },
+            Arg {
+                name: None,
+                value: list,
+            },
+        ]);
+        Ok(self.mk(
+            ExprKind::MethodCall {
+                recv,
+                name,
+                args,
+                block: None,
+            },
+            span,
+        ))
     }
 
     fn interpolation(&mut self) -> Result<ExprId> {
@@ -3242,6 +3332,8 @@ impl Parser<'_, '_> {
         let (skip_start, skip_end) = match t.kind {
             T::Str | T::StrTail => (1, 1),
             T::StrHead | T::StrMid => (1, 2),
+            T::Cmd => (2, 1),
+            T::CmdHead => (2, 2),
             _ => unreachable!(),
         };
         Span::new(t.span.start + skip_start, t.span.end - skip_end)
@@ -3325,6 +3417,8 @@ fn bare_arg_start(k: TokenKind) -> bool {
             | T::Float
             | T::Str
             | T::StrHead
+            | T::Cmd
+            | T::CmdHead
             | T::Ident
             | T::IVar
             | T::True

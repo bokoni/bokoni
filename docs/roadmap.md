@@ -608,13 +608,17 @@ Phases, each its own commits:
       variants (`Fs.read?`, `Fs.remove?`…) return `nil`. The named arguments a function
       takes are checked before it runs (`Fs.remove(".", force: true)` is an error, not a
       removal)
-- [ ] **3. Processes**: a command literal `` $`git log -n #{n}` ``: split into words as a
-      shell would (quotes, `*` globbing done by Bokoni), each `#{x}` one argument (a
-      list: several), never through `sh`, so nothing to escape. Runs at once and
-      returns `Output` (`out`, `err`, `code`, `ok`), its output captured; an error if the
-      code is not 0, `nil` with `` $`…`? ``. `` $`a` | $`b` ``: a pipe. `Proc.run(cmd, args,
-      cwd:, env:, input:)` for what the literal does not say, `Proc.sh("…")` to go
-      through the shell on purpose, `Proc.spawn` / output shown live (`Proc.exec`)
+- [x] **3. Processes**: a command literal `` $`git log -n #{n}` `` (the lexer's `Cmd`,
+      the parser's call of `Proc.$cmd` with its text and values): split into words when
+      it runs, as a shell would (quotes, `\`, `~`, globs matched by Bokoni, an error if
+      none matches), each `#{x}` one argument (a list: one per element), never split nor
+      matched again, never through `sh`, so nothing to escape. `|` pipes, `<`, `>`, `>>`,
+      `2>`, `2>>`, `2>&1`. Used, its output is captured (`{out, err, code, ok}`); alone on
+      its line, shown as it goes (the terminal's streams, or `print`'s output when the
+      host redirects it). An error if the code is not 0 (the end of its error output in
+      the message); `` $`…`? `` returns the result anyway. `Proc.run([prog, args…], cwd:,
+      env:, input:, live:)`, `Proc.sh("…")` through the shell on purpose, their `?`
+      variants, `Proc.which`
 - [ ] **4. Text and data**: `lines`, `words`, `pad_left` / `pad_right`, `repeat`,
       `index_of`, `slice`, `format`; regular expressions (`Re.new`, `=~`, `matches`,
       `captures`, `replace_all`); `Json.parse` / `Json.write` (to hashes, lists,
