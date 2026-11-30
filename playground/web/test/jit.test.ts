@@ -8,12 +8,12 @@ import { Mentue } from "../src/mentue";
 import { examples } from "../src/examples";
 import { program } from "./generate";
 
-let bk: Mentue;
+let mtu: Mentue;
 let printed = "";
 
 beforeAll(async () => {
   const bytes = await Bun.file(new URL("../src/generated/mentue.wasm", import.meta.url)).arrayBuffer();
-  bk = await Mentue.instantiate(await WebAssembly.compile(bytes), (t) => (printed += t));
+  mtu = await Mentue.instantiate(await WebAssembly.compile(bytes), (t) => (printed += t));
 });
 
 /**
@@ -22,14 +22,14 @@ beforeAll(async () => {
  */
 function both(src: string) {
   const run = (mode: boolean | "eager") => {
-    bk.setJit(mode);
+    mtu.setJit(mode);
     printed = "";
-    return { answer: bk.run(src), printed };
+    return { answer: mtu.run(src), printed };
   };
   const interpreted = run(false);
-  const [typed, base] = [bk.compiled, bk.baseline];
+  const [typed, base] = [mtu.compiled, mtu.baseline];
   const compiled = run(true);
-  const [functions, baseline] = [bk.compiled - typed, bk.baseline - base];
+  const [functions, baseline] = [mtu.compiled - typed, mtu.baseline - base];
   return { interpreted, compiled, eager: run("eager"), functions, baseline };
 }
 
@@ -131,17 +131,17 @@ def norm(a: float, b: float): float = sq(a) + sq(b)
 
   test("redefining a function called by compiled code (directly or not)", () => {
     for (const jit of [false, true]) {
-      bk.setJit(jit);
-      const before = bk.compiled;
-      bk.runAgain(`
+      mtu.setJit(jit);
+      const before = mtu.compiled;
+      mtu.runAgain(`
 def f(n: int): int = n + 1
 def g(n: int): int = f(n) * 10
 def h(n: int): int = g(n) + 1
 def k(n: int): int = n * 2`);
-      expect(bk.runAgain("[h(1), k(4)]").value).toBe("[21, 8]");
-      bk.runAgain("def f(n: int): int = n + 2");
-      expect(bk.runAgain("[h(1), k(4)]").value).toBe("[31, 8]");
-      if (jit) expect(bk.compiled - before).toBe(7);
+      expect(mtu.runAgain("[h(1), k(4)]").value).toBe("[21, 8]");
+      mtu.runAgain("def f(n: int): int = n + 2");
+      expect(mtu.runAgain("[h(1), k(4)]").value).toBe("[31, 8]");
+      if (jit) expect(mtu.compiled - before).toBe(7);
     }
   });
 });

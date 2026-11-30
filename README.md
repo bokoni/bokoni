@@ -21,7 +21,7 @@ are reported at once, with suggestions:
 
 ```text
 type error: `str` has no method `lenght` (did you mean `len`?)
- --> script.bk:12:1
+ --> script.mtu:12:1
    |
 12 | "abc".lenght()
    | ^^^^^^^^^^^^^^
@@ -107,7 +107,7 @@ let column: String = col.get("name")?;               // "user_name"
 
 ```rust
 engine.set_loader(|name, _from| match assets.get(name) {
-    Some(text) => Ok(Source { name: format!("{name}.bk"), text: text.clone() }),
+    Some(text) => Ok(Source { name: format!("{name}.mtu"), text: text.clone() }),
     None => Err(format!("unknown file `{name}`")),
 });
 ```
@@ -123,7 +123,7 @@ Lists and tuples become sequences; hashes, records and objects (their fields) ma
 enum variant its value (`enum E: str`) or its name. A function, a range or a structure
 that contains itself is an error.
 
-`engine.check(src, "name.bk")` gives the errors `eval` would report before running
+`engine.check(src, "name.mtu")` gives the errors `eval` would report before running
 (syntax, static checks) without running anything: for an editor, a linter.
 
 ## Playground
@@ -139,11 +139,11 @@ bun run dev`.
 
 ```sh
 cargo run                         # REPL
-cargo run -- script.bk            # run a file
+cargo run -- script.mtu           # run a file
 cargo run -- -e '1 + 2'           # => 3
 cargo run -- --ast -e '1 + 2 * 3' # (+ 1 (* 2 3))
-cargo run -- --ir script.bk       # IR being executed (typed registers, basic blocks)
-cargo run -- --no-jit script.bk   # without native compilation
+cargo run -- --ir script.mtu      # IR being executed (typed registers, basic blocks)
+cargo run -- --no-jit script.mtu  # without native compilation
 ```
 
 ## Documentation

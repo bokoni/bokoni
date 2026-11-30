@@ -104,7 +104,7 @@ impl Engine {
     /// let mut engine = Engine::new();
     /// engine.set_loader(|name, _from| match name {
     ///     "math" => Ok(Source {
-    ///         name: "math.bk".into(),
+    ///         name: "math.mtu".into(),
     ///         text: "module Math\n  def sq(x: int): int = x * x\nend".into(),
     ///     }),
     ///     _ => Err("no such file".into()),

@@ -49,7 +49,7 @@ source ─► lexer ─► parser ─► AST ─► type checker ─► typed IR
 ### v0.3 — Typed IR
 
 - [x] Register-based IR in basic blocks (`src/ir.rs`), registers typed `int` / `float` /
-      `bool` / `value`; readable output: `mentue --ir file.bk`
+      `bool` / `value`; readable output: `mentue --ir file.mtu`
 - [x] AST → IR compilation (`src/compile.rs`): capture analysis (captured variables in
       cells, the others in registers), globals in slots resolved at compile time
 - [x] Registers typed from annotations and from the types inferred by the checker; a
@@ -596,7 +596,7 @@ Phases, each its own commits:
       `Sys.cwd` / `Sys.cd`, `eprint`, reading the input (`Sys.read_line()`,
       `Sys.stdin_lines()`, `Sys.stdin()`), `#!/usr/bin/env mentue` on the first line,
       the exit code of the `mentue` command (1 on an error, that of `Sys.exit`),
-      `mentue file.bk a b` passing `a b` to the script; `while let x = e … end` (until
+      `mentue file.mtu a b` passing `a b` to the script; `while let x = e … end` (until
       `nil` or `false`, `x` refined in the body, as `if let`)
 - [x] **2. Files and paths** (`cat`, `ls`, `cp`, `mv`, `rm`, `mkdir`, `find`): `Fs.read`,
       `Fs.write`, `Fs.append`, `Fs.lines`, `Fs.exists`, `Fs.is_dir`, `Fs.is_file`,

@@ -122,7 +122,7 @@ impl Error {
     ///
     /// ```text
     /// syntax error: expected `end`
-    ///  --> script.bk:3:5
+    ///  --> script.mtu:3:5
     ///   |
     /// 3 |     x + 1
     ///   |     ^^^^^

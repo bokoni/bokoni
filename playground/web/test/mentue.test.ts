@@ -7,17 +7,17 @@ import { decodeShared, encodeShared } from "../src/share";
 
 let module: WebAssembly.Module;
 let printed = "";
-let bk: Mentue;
+let mtu: Mentue;
 
 beforeAll(async () => {
   const bytes = await Bun.file(new URL("../src/generated/mentue.wasm", import.meta.url)).arrayBuffer();
   module = await WebAssembly.compile(bytes);
-  bk = await Mentue.instantiate(module, (t) => (printed += t));
+  mtu = await Mentue.instantiate(module, (t) => (printed += t));
 });
 
 const run = (src: string) => {
   printed = "";
-  return bk.run(src);
+  return mtu.run(src);
 };
 
 describe("run", () => {
@@ -33,7 +33,7 @@ describe("run", () => {
     expect(a.value).toBeNull();
     const [d] = a.diagnostics;
     expect(d).toMatchObject({ severity: "error", kind: "type", line: 3, col: 3, endLine: 3, endCol: 4 });
-    expect(d!.rendered).toContain("main.bk:3:3");
+    expect(d!.rendered).toContain("main.mtu:3:3");
   });
 
   test("a runtime error, with its call stack", () => {
@@ -68,14 +68,14 @@ describe("run", () => {
 describe("check", () => {
   test("static errors without running", () => {
     printed = "";
-    const a = bk.check('print("not run")\nlet x: int = "a"');
+    const a = mtu.check('print("not run")\nlet x: int = "a"');
     expect(printed).toBe("");
     expect(a.value).toBeNull();
     expect(a.diagnostics[0]).toMatchObject({ kind: "type", line: 2 });
   });
 
   test("a correct program", () => {
-    expect(bk.check("def f(x: int): int = x * 2\nf(2)").diagnostics).toEqual([]);
+    expect(mtu.check("def f(x: int): int = x * 2\nf(2)").diagnostics).toEqual([]);
   });
 });
 

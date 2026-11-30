@@ -40,7 +40,7 @@ thread_local! {
 }
 
 /// Name of the script in messages.
-const FILE: &str = "main.bk";
+const FILE: &str = "main.mtu";
 
 /// Calls of the script into each other at most: deeper, an error rather than a crash.
 /// Each one takes room on the browser's native stack (wasm frames), which cannot grow and

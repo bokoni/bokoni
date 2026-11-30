@@ -57,9 +57,9 @@ self.onmessage = async (e: MessageEvent<Request>) => {
   lastFlush = performance.now();
   try {
     instance ??= module.then((m) => Mentue.instantiate(m, onOutput));
-    const bk = await instance;
+    const mtu = await instance;
     const start = performance.now();
-    const answer = kind === "run" ? bk.run(src) : bk.check(src);
+    const answer = kind === "run" ? mtu.run(src) : mtu.check(src);
     const ms = performance.now() - start;
     flush();
     post({ id, kind: "done", answer, ms });

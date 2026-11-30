@@ -1,13 +1,13 @@
 # How a script runs
 
-Three ways to turn a `.bk` file into work done by the processor. The third is for Mentue
+Three ways to turn a `.mtu` file into work done by the processor. The third is for Mentue
 itself running in WebAssembly (the browser playground), where the second cannot.
 
 | | Path | Who produces the machine code |
 |---|---|---|
-| **1. Interpreter** | `.bk` → IR → run instruction by instruction by the interpreter | nobody, for the script: only the interpreter (Rust) is compiled |
-| **2. Cranelift JIT** | `.bk` → IR → Cranelift → machine code | Mentue itself, in its own process |
-| **3. WebAssembly backend** | `.bk` → IR → Cranelift's IR → `.wasm` bytes (`wasm-encoder`) → instantiated by the host | the host: the browser's engine (V8, SpiderMonkey) or wasmtime |
+| **1. Interpreter** | `.mtu` → IR → run instruction by instruction by the interpreter | nobody, for the script: only the interpreter (Rust) is compiled |
+| **2. Cranelift JIT** | `.mtu` → IR → Cranelift → machine code | Mentue itself, in its own process |
+| **3. WebAssembly backend** | `.mtu` → IR → Cranelift's IR → `.wasm` bytes (`wasm-encoder`) → instantiated by the host | the host: the browser's engine (V8, SpiderMonkey) or wasmtime |
 
 ## 1. Interpreter
 

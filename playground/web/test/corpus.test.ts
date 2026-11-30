@@ -8,11 +8,11 @@ import { Glob } from "bun";
 import { Mentue } from "../src/mentue";
 
 let module: WebAssembly.Module;
-let bk: Mentue;
+let mtu: Mentue;
 let printed = "";
 
 const fresh = async () => {
-  bk = await Mentue.instantiate(module, (t) => (printed += t));
+  mtu = await Mentue.instantiate(module, (t) => (printed += t));
 };
 
 beforeAll(async () => {
@@ -111,23 +111,23 @@ test("the programs of the Rust tests and of syntax.md: the same answers", async 
     // The browser's own stack overflowing (very deep data, recursion through
     // built-ins): a crash, after which the instance is replaced (as the playground does).
     const run = async (mode: boolean | "eager" | "dispatch") => {
-      bk.setJit(mode);
+      mtu.setJit(mode);
       printed = "";
       try {
-        return { answer: bk.run(src), printed };
+        return { answer: mtu.run(src), printed };
       } catch (e) {
         await fresh();
         return { crash: String(e) };
       }
     };
     const interpreted = await run(false);
-    const before = bk.baseline + bk.compiled;
-    const unstructured = bk.dispatched;
-    const failures = bk.untranslated;
+    const before = mtu.baseline + mtu.compiled;
+    const unstructured = mtu.dispatched;
+    const failures = mtu.untranslated;
     const eager = await run("eager");
-    compiled += Math.max(0, bk.baseline + bk.compiled - before);
-    dispatched += Math.max(0, bk.dispatched - unstructured);
-    if (bk.untranslated > failures) untranslated.push(src);
+    compiled += Math.max(0, mtu.baseline + mtu.compiled - before);
+    dispatched += Math.max(0, mtu.dispatched - unstructured);
+    if (mtu.untranslated > failures) untranslated.push(src);
     for (const got of [eager, await run("dispatch")]) {
       if (JSON.stringify(got) !== JSON.stringify(interpreted)) {
         expect({ src, ...got }).toEqual({ src, ...interpreted });

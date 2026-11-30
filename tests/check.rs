@@ -472,16 +472,16 @@ fn check_without_running() {
     let out = printed.clone();
     e.set_output(move |s| out.borrow_mut().push_str(s));
     assert!(
-        e.check("print(\"x\")\ndef f(a: int): int = a\nf(2)", "a.bk")
+        e.check("print(\"x\")\ndef f(a: int): int = a\nf(2)", "a.mtu")
             .is_ok()
     );
     let errs = e
-        .check("print(\"x\")\nlet n: int = \"s\"", "b.bk")
+        .check("print(\"x\")\nlet n: int = \"s\"", "b.mtu")
         .unwrap_err();
     assert!(errs.0[0].message.contains("expected type `int`"));
     assert!(
-        errs.render("print(\"x\")\nlet n: int = \"s\"", "b.bk")
-            .contains("b.bk:2:14")
+        errs.render("print(\"x\")\nlet n: int = \"s\"", "b.mtu")
+            .contains("b.mtu:2:14")
     );
     assert_eq!(*printed.borrow(), "");
 }

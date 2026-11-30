@@ -122,7 +122,7 @@ const snippets: [label: string, body: string, doc: string][] = [
 ];
 
 export function registerMentue(monaco: typeof Monaco) {
-  monaco.languages.register({ id: LANGUAGE, extensions: [".bk"], aliases: ["Mentue"] });
+  monaco.languages.register({ id: LANGUAGE, extensions: [".mtu"], aliases: ["Mentue"] });
   monaco.languages.setMonarchTokensProvider(LANGUAGE, tokens);
   monaco.languages.setLanguageConfiguration(LANGUAGE, config);
   monaco.languages.registerCompletionItemProvider(LANGUAGE, {

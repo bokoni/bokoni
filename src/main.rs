@@ -8,15 +8,15 @@ use std::process::ExitCode;
 const USAGE: &str = "\
 usage:
   mentue                    REPL
-  mentue file.bk [args…]    runs a file (its arguments: `Sys.args()`)
+  mentue file.mtu [args…]   runs a file (its arguments: `Sys.args()`)
   mentue -e \"code\" [args…]  runs code and prints the result
-  mentue --ast file.bk      prints the syntax tree (S-expressions)
-  mentue --ir file.bk       prints the IR (what the interpreter runs)
+  mentue --ast file.mtu     prints the syntax tree (S-expressions)
+  mentue --ir file.mtu      prints the IR (what the interpreter runs)
   (--ast and --ir also accept -e \"code\")
   --no-jit                  no native compilation (interpreter only)
   (options come before the file; what follows it goes to the script)
   a script may start with `#!/usr/bin/env mentue`
-  `require \"lib/http\"` loads lib/http.bk, relative to the requiring file";
+  `require \"lib/http\"` loads lib/http.mtu, relative to the requiring file";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -105,7 +105,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// `require "name"`: `name.bk` (unless it has an extension), relative to the directory
+/// `require "name"`: `name.mtu` (unless it has an extension), relative to the directory
 /// of the requiring file (the current directory for `-e` and the REPL).
 fn load_file(name: &str, from: &str) -> Result<Source, String> {
     let base = match from.starts_with('<') {
@@ -117,7 +117,7 @@ fn load_file(name: &str, from: &str) -> Result<Source, String> {
     };
     let mut path = base.join(name);
     if path.extension().is_none() {
-        path.set_extension("bk");
+        path.set_extension("mtu");
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     // One name per file, however it is reached: relative to the current directory

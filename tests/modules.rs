@@ -179,7 +179,7 @@ fn with_files(files: &[(&'static str, &'static str)]) -> (Engine, Rc<RefCell<Vec
     e.set_loader(
         move |name, _from| match files.iter().find(|(n, _)| *n == name) {
             Some((n, text)) => Ok(mentue::Source {
-                name: format!("{n}.bk"),
+                name: format!("{n}.mtu"),
                 text: text.to_string(),
             }),
             None => Err("no such file".into()),
@@ -234,14 +234,14 @@ fn require_errors() {
     };
     let out = render(&mut e, "require \"a\"");
     assert!(
-        out.contains("circular `require`: <eval> → a.bk → b.bk → a.bk"),
+        out.contains("circular `require`: <eval> → a.mtu → b.mtu → a.mtu"),
         "{out}"
     );
     // Errors in a required file point into it.
     let out = render(&mut e, "require \"broken\"");
-    assert!(out.contains("--> broken.bk:1:25"), "{out}");
+    assert!(out.contains("--> broken.mtu:1:25"), "{out}");
     let out = render(&mut e, "require \"typed\"");
-    assert!(out.contains("--> typed.bk:2:3"), "{out}");
+    assert!(out.contains("--> typed.mtu:2:3"), "{out}");
     let out = render(&mut e, "require \"nope\"");
     assert!(out.contains("cannot load `nope`: no such file"), "{out}");
     assert!(out.contains("--> <eval>:1:1"), "{out}");

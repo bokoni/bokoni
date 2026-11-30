@@ -73,7 +73,7 @@ fn strs(items: impl IntoIterator<Item = String>) -> Value {
     Value::list(items.into_iter().map(|s| Value::str(&s)).collect())
 }
 
-/// `Sys.args()`: the arguments given to the script (`mentue script.bk a b`).
+/// `Sys.args()`: the arguments given to the script (`mentue script.mtu a b`).
 fn args(rt: &mut Runtime, a: &mut Args) -> R {
     a.at_most(0)?;
     Ok(strs(rt.script_args.iter().cloned()))

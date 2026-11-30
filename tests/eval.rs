@@ -638,10 +638,10 @@ fn engine_api() {
 #[test]
 fn errors_from_earlier_scripts_show_their_own_source() {
     let mut e = Engine::new();
-    e.eval_named("def boom(x) = x + \"!\"", "lib.bk").unwrap();
-    let err = e.eval_named("\n\nboom(1)", "main.bk").unwrap_err();
+    e.eval_named("def boom(x) = x + \"!\"", "lib.mtu").unwrap();
+    let err = e.eval_named("\n\nboom(1)", "main.mtu").unwrap_err();
     let shown = err.render("ignored", "ignored");
-    assert!(shown.contains("lib.bk:1:15"), "{shown}");
+    assert!(shown.contains("lib.mtu:1:15"), "{shown}");
     assert!(shown.contains("def boom(x) = x + \"!\""), "{shown}");
 }
 

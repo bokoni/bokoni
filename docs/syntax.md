@@ -940,7 +940,7 @@ Http.sign("a.org")     # error: `sign` is private to module `Http`
 ### Files: `require`
 
 ```ruby
-require "lib/http"            # lib/http.bk, relative to this file
+require "lib/http"            # lib/http.mtu, relative to this file
 
 Http.get("example.org")
 ```
@@ -950,7 +950,7 @@ Http.get("example.org")
   first; a cycle is an error.
 - `require` is written at the top level of the script, with a literal name.
 - Embedded, the files are provided by the host (`Engine::set_loader`); the `mentue`
-  command reads them from disk (`.bk` added when the name has no extension).
+  command reads them from disk (`.mtu` added when the name has no extension).
 
 ## Standard library
 
@@ -974,7 +974,7 @@ engine.allow(Caps::ENV | Caps::FS);   // Caps::STDIN, Caps::PROC, Caps::ALL
 
 ```ruby
 #!/usr/bin/env mentue
-# mentue deploy.bk prod --dry
+# mentue deploy.mtu prod --dry
 
 let [target, ...flags] = Sys.args()        # ["prod", "--dry"]
 let home = Sys.env("HOME")                 # str, nil if not set (Caps::ENV)
@@ -995,7 +995,7 @@ Sys.exit(2)                                # ends the script with that code
 
 - `Sys.exit(code)` ends the script at once, even inside `begin … rescue`; the `mentue`
   command exits with that code (1 after an error, 0 otherwise).
-- `mentue script.bk a b`: what follows the file goes to the script (`Sys.args()`); the
+- `mentue script.mtu a b`: what follows the file goes to the script (`Sys.args()`); the
   options of `mentue` come before it. A first line `#!…` is a comment.
 - Embedded: `Engine::set_args`, `Engine::set_error_output`.
 
@@ -1457,7 +1457,7 @@ from a later script. From Rust: `engine.take_warnings()` or
 
 ```text
 warning: `plus` is deprecated: use add
- --> script.bk:17:7
+ --> script.mtu:17:7
    |
 17 | print(plus(1, 2))
    |       ^^^^
