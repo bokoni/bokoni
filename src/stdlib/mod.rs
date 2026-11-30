@@ -13,6 +13,7 @@ mod proc;
 mod re;
 mod sys;
 mod time;
+mod tz;
 
 use crate::diagnostic::Error;
 use crate::intern::Symbol;
@@ -44,7 +45,7 @@ impl Caps {
 
     fn describe(self) -> &'static str {
         match self {
-            Caps::ENV => "access to environment variables (`Caps::ENV`)",
+            Caps::ENV => "access to the environment: variables, time zones (`Caps::ENV`)",
             Caps::STDIN => "reading the standard input (`Caps::STDIN`)",
             Caps::FS => "access to files (`Caps::FS`)",
             Caps::PROC => "running programs (`Caps::PROC`)",

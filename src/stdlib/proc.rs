@@ -32,6 +32,9 @@ fns! {
     "Proc::sh" => sh ["cwd", "env", "input", "live"],
     "Proc::sh?" => sh_opt ["cwd", "env", "input", "live"],
     "Proc::which" => which,
+    "Proc::spawn" => spawn ["cwd", "env", "input", "live"],
+    "Proc::wait" => wait, "Proc::wait?" => wait_opt,
+    "Proc::running" => running, "Proc::kill" => kill,
 }
 
 /// The `\u{1}` the parser puts in place of each interpolation.
@@ -109,7 +112,8 @@ fn arg_text(rt: &mut Runtime, a: &Args, v: &Value) -> R<String> {
 }
 
 /// Splits the command's text into stages.
-fn parse(rt: &mut Runtime, a: &Args, text: &str, holes: &[Value]) -> R<Vec<Stage>> {
+fn parse(rt: &mut Runtime, a: &Args, text: &str, holes: &[Value]) -> R<(Vec<Stage>, bool)> {
+    let mut background = false;
     let mut toks: Vec<Tok> = Vec::new();
     let mut w = Word::default();
     let mut hole = 0;
@@ -220,6 +224,11 @@ fn parse(rt: &mut Runtime, a: &Args, text: &str, holes: &[Value]) -> R<Vec<Stage
                     toks.push(Tok::Redir(fd, append));
                 }
             }
+            // `&` at the end: in the background.
+            '&' if chars.clone().all(char::is_whitespace) => {
+                background = true;
+                break;
+            }
             '&' | ';' => {
                 return Err(a.err(format!(
                     "`{c}` in a command: run the commands one after the other (`$` runs no shell)"
@@ -288,7 +297,7 @@ fn parse(rt: &mut Runtime, a: &Args, text: &str, holes: &[Value]) -> R<Vec<Stage
     if stages.iter().any(|s| s.argv.is_empty()) {
         return Err(a.err("empty command"));
     }
-    Ok(stages)
+    Ok((stages, background))
 }
 
 /// A word's arguments: a list's elements, the files a glob matches, `~` expanded.
@@ -325,6 +334,7 @@ struct Opts {
     input: Option<String>,
 }
 
+#[derive(Clone)]
 struct Output {
     out: String,
     err: String,
@@ -343,8 +353,36 @@ fn file(path: &str, append: bool) -> io::Result<std::fs::File> {
     }
 }
 
-/// Runs the stages, piped into each other.
-fn execute(rt: &mut Runtime, stages: &[Stage], o: &Opts) -> io::Result<Output> {
+/// Commands started: their output being read.
+struct Running {
+    children: Vec<Child>,
+    out: OutSrc,
+    err: std::thread::JoinHandle<Vec<u8>>,
+    /// What they write shown through the script's outputs (`live`, not inherited).
+    forward: bool,
+}
+
+enum OutSrc {
+    /// Not read here (a file, the terminal).
+    None,
+    /// Shown line by line as it comes, when waited for.
+    Forward(io::PipeReader),
+    /// Captured by a thread (a command in the background does not block on it).
+    Thread(std::thread::JoinHandle<Vec<u8>>),
+}
+
+fn read_all(r: io::PipeReader) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut s = Vec::new();
+        let mut r = r;
+        let _ = r.read_to_end(&mut s);
+        s
+    })
+}
+
+/// Starts the stages, piped into each other. In the background (`background`), what
+/// they write is read by threads; shown live only through the terminal's streams.
+fn start(rt: &mut Runtime, stages: &[Stage], o: &Opts, background: bool) -> io::Result<Running> {
     // Live: the terminal's streams, if `print` writes to it; otherwise forwarded.
     let inherit_out = o.live && rt.out_is_stdout;
     let inherit_err = o.live && rt.err_is_stderr;
@@ -443,42 +481,52 @@ fn execute(rt: &mut Runtime, stages: &[Stage], o: &Opts) -> io::Result<Output> {
         children.push(child);
     }
     drop(err_w);
-    let err_thread = std::thread::spawn(move || {
-        let mut s = Vec::new();
-        let mut r = err_r;
-        let _ = r.read_to_end(&mut s);
-        s
-    });
+    let err = read_all(err_r);
+    let out = match out_r {
+        None => OutSrc::None,
+        Some(r) if o.live && !background => OutSrc::Forward(r),
+        Some(r) => OutSrc::Thread(read_all(r)),
+    };
+    Ok(Running {
+        children,
+        out,
+        err,
+        forward: o.live && !background,
+    })
+}
+
+/// Waits for the commands started: what they wrote, the code of the last one.
+fn finish(rt: &mut Runtime, r: Running) -> io::Result<Output> {
     let mut out = Vec::new();
-    if let Some(r) = out_r {
-        if o.live {
+    match r.out {
+        OutSrc::None => {}
+        OutSrc::Forward(p) => {
             // Shown line by line, through `print`'s output.
-            let mut r = io::BufReader::new(r);
+            let mut p = io::BufReader::new(p);
             let mut line = Vec::new();
-            while r.read_until(b'\n', &mut line)? > 0 {
+            while p.read_until(b'\n', &mut line)? > 0 {
                 (rt.output)(&String::from_utf8_lossy(&line));
                 line.clear();
             }
-        } else {
-            let mut r = r;
-            r.read_to_end(&mut out)?;
         }
+        OutSrc::Thread(t) => out = t.join().unwrap_or_default(),
     }
+    let n = r.children.len();
     let mut code = 0;
-    for (i, mut c) in children.into_iter().enumerate() {
+    for (i, mut c) in r.children.into_iter().enumerate() {
         let st = c.wait()?;
         if i + 1 == n {
             code = exit_code(st);
         }
     }
-    let err = String::from_utf8_lossy(&err_thread.join().unwrap_or_default()).into_owned();
-    if o.live && !err.is_empty() {
+    let err = String::from_utf8_lossy(&r.err.join().unwrap_or_default()).into_owned();
+    if r.forward && !err.is_empty() {
         (rt.err_output)(&err);
     }
     let trim = |s: String| s.trim_end_matches(['\n', '\r']).to_string();
     Ok(Output {
         out: trim(String::from_utf8_lossy(&out).into_owned()),
-        err: if o.live { String::new() } else { trim(err) },
+        err: if r.forward { String::new() } else { trim(err) },
         code,
     })
 }
@@ -515,13 +563,27 @@ fn shown(stages: &[Stage]) -> String {
 
 /// Runs `stages`: `{out, err, code, ok}`, an error if it fails (unless `lenient`).
 fn run_stages(rt: &mut Runtime, a: &Args, stages: Vec<Stage>, o: Opts) -> R {
-    let r = match execute(rt, &stages, &o) {
+    let r = start(rt, &stages, &o, false).and_then(|r| finish(rt, r));
+    result(rt, a, &stages[0].argv[0], &shown(&stages), r, o.lenient)
+}
+
+/// The value of a run: `{out, err, code, ok}`; an error if it failed (unless
+/// `lenient`).
+fn result(
+    rt: &mut Runtime,
+    a: &Args,
+    program: &str,
+    shown: &str,
+    r: io::Result<Output>,
+    lenient: bool,
+) -> R {
+    let r = match r {
         Ok(r) => r,
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !o.lenient => {
-            return Err(a.err(format!("{}: command not found", stages[0].argv[0])));
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !lenient => {
+            return Err(a.err(format!("{program}: command not found")));
         }
-        Err(e) if !o.lenient => {
-            return Err(a.err(format!("{}: {e}", shown(&stages))));
+        Err(e) if !lenient => {
+            return Err(a.err(format!("{shown}: {e}")));
         }
         Err(e) => Output {
             out: String::new(),
@@ -533,8 +595,8 @@ fn run_stages(rt: &mut Runtime, a: &Args, stages: Vec<Stage>, o: Opts) -> R {
             },
         },
     };
-    if r.code != 0 && !o.lenient {
-        let mut msg = format!("`{}` failed with code {}", shown(&stages), r.code);
+    if r.code != 0 && !lenient {
+        let mut msg = format!("`{shown}` failed with code {}", r.code);
         let tail: Vec<&str> = r.err.lines().rev().take(10).collect();
         if !tail.is_empty() {
             msg.push_str(":\n");
@@ -560,7 +622,7 @@ fn literal(rt: &mut Runtime, a: &mut Args, live: bool, lenient: bool) -> R {
         Some(Value::List(l)) => l.borrow().clone(),
         _ => Vec::new(),
     };
-    let stages = parse(rt, a, &text, &holes)?;
+    let (stages, background) = parse(rt, a, &text, &holes)?;
     let o = Opts {
         live,
         lenient,
@@ -568,6 +630,9 @@ fn literal(rt: &mut Runtime, a: &mut Args, live: bool, lenient: bool) -> R {
         env: Vec::new(),
         input: None,
     };
+    if background {
+        return spawn_job(rt, a, stages, o);
+    }
     run_stages(rt, a, stages, o)
 }
 
@@ -732,4 +797,158 @@ fn which(_: &mut Runtime, a: &mut Args) -> R {
         }
     }
     Ok(Value::Nil)
+}
+
+/// A command started in the background (`Proc.spawn`, `` $`…&` ``).
+struct Job {
+    running: Option<Running>,
+    /// Its result, once waited for.
+    done: Option<Result<Output, (io::ErrorKind, String)>>,
+    program: String,
+    shown: String,
+    lenient: bool,
+}
+
+/// Starts `stages` in the background: `{id, pid, cmd}`, for `Proc.wait`.
+fn spawn_job(rt: &mut Runtime, a: &Args, stages: Vec<Stage>, o: Opts) -> R {
+    let program = stages[0].argv[0].clone();
+    let shown = shown(&stages);
+    let r = match start(rt, &stages, &o, true) {
+        Ok(r) => r,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(a.err(format!("{program}: command not found")));
+        }
+        Err(e) => return Err(a.err(format!("{shown}: {e}"))),
+    };
+    let pid = r.children.last().map_or(0, Child::id);
+    let id = rt.jobs.len();
+    rt.jobs.push(Some(Box::new(Job {
+        running: Some(r),
+        done: None,
+        program,
+        shown: shown.clone(),
+        lenient: o.lenient,
+    })));
+    let f = |rt: &mut Runtime, n: &str| rt.interner.intern(n);
+    let fields = vec![
+        (f(rt, "id"), Value::Int(id as i64)),
+        (f(rt, "pid"), Value::Int(pid as i64)),
+        (f(rt, "cmd"), Value::str(&shown)),
+    ];
+    let v = Value::Record(std::rc::Rc::new(std::cell::RefCell::new(Record { fields })));
+    crate::gc::track(&v);
+    Ok(v)
+}
+
+/// The job given as argument 1 (what `Proc.spawn` returned).
+fn job_of<'r>(rt: &'r mut Runtime, a: &Args) -> R<&'r mut Job> {
+    let id = match a.opt(0) {
+        Some(Value::Record(r)) => {
+            let key = rt.interner.intern("id");
+            match r.borrow().get(key) {
+                Some(Value::Int(i)) => Some(*i),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let Some(id) = id else {
+        return Err(a.err("expects a job (what `Proc.spawn` or `` $`…&` `` returns)"));
+    };
+    rt.jobs
+        .get_mut(id as usize)
+        .and_then(|j| j.as_mut())
+        .and_then(|j| j.downcast_mut::<Job>())
+        .ok_or_else(|| a.err(format!("no job {id}")))
+}
+
+fn wait_impl(rt: &mut Runtime, a: &mut Args, lenient: bool) -> R {
+    a.at_most(1)?;
+    let job = job_of(rt, a)?;
+    if let Some(r) = job.running.take() {
+        // (`finish` needs the runtime: what is running taken out of the job meanwhile.)
+        let out = finish(rt, r).map_err(|e| (e.kind(), e.to_string()));
+        job_of(rt, a)?.done = Some(out);
+    }
+    let job = job_of(rt, a)?;
+    let lenient = lenient || job.lenient;
+    let (program, shown) = (job.program.clone(), job.shown.clone());
+    let r = match job.done.clone().unwrap() {
+        Ok(o) => Ok(o),
+        Err((k, m)) => Err(io::Error::new(k, m)),
+    };
+    result(rt, a, &program, &shown, r, lenient)
+}
+
+/// `Proc.wait(job)`: waits for it to end; `{out, err, code, ok}` as a command run at
+/// once (an error if it failed). Waited for again: the same result.
+fn wait(rt: &mut Runtime, a: &mut Args) -> R {
+    wait_impl(rt, a, false)
+}
+
+fn wait_opt(rt: &mut Runtime, a: &mut Args) -> R {
+    wait_impl(rt, a, true)
+}
+
+/// `Proc.running(job)`: whether one of its commands has not ended yet.
+fn running(rt: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(1)?;
+    let job = job_of(rt, a)?;
+    let Some(r) = job.running.as_mut() else {
+        return Ok(Value::Bool(false));
+    };
+    let mut any = false;
+    for c in &mut r.children {
+        if matches!(c.try_wait(), Ok(None)) {
+            any = true;
+        }
+    }
+    Ok(Value::Bool(any))
+}
+
+/// `Proc.kill(job)`: stops its commands (those still running).
+fn kill(rt: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(1)?;
+    let job = job_of(rt, a)?;
+    if let Some(r) = job.running.as_mut() {
+        for c in &mut r.children {
+            if matches!(c.try_wait(), Ok(None)) {
+                let _ = c.kill();
+            }
+        }
+    }
+    Ok(Value::Nil)
+}
+
+/// `Proc.spawn(["server", "--port", "8080"], cwd:, env:, input:, live:)`: started in
+/// the background (`live:` its output to the terminal, otherwise captured for
+/// `Proc.wait`).
+fn spawn(rt: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(1)?;
+    let argv: Vec<String> = match a.opt(0) {
+        Some(Value::List(l)) => {
+            let items = l.borrow().clone();
+            let mut v = Vec::new();
+            for i in &items {
+                v.push(arg_text(rt, a, i)?);
+            }
+            v
+        }
+        Some(v) => {
+            return Err(a.err(format!(
+                "expects the program and its arguments, a list, got {}",
+                v.type_name()
+            )));
+        }
+        None => return Err(a.err("missing argument 1")),
+    };
+    if argv.is_empty() {
+        return Err(a.err("empty command"));
+    }
+    let o = opts(rt, a, false)?;
+    let stage = Stage {
+        argv,
+        ..Stage::default()
+    };
+    spawn_job(rt, a, vec![stage], o)
 }

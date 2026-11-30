@@ -424,8 +424,8 @@ pub(crate) const NUM_METHODS: &[&str] = &[
 ];
 pub(crate) const LIST_METHODS: &[&str] = &[
     "len", "is_empty", "push", "pop", "first", "last", "contains", "join", "reverse", "sort",
-    "sum", "min", "max", "map", "filter", "each", "find", "any", "all", "reduce", "to_s",
-    "inspect",
+    "sort_by", "uniq", "group_by", "sum", "min", "max", "map", "filter", "each", "find", "any",
+    "all", "reduce", "to_s", "inspect",
 ];
 pub(crate) const RANGE_METHODS: &[&str] = &[
     "len", "contains", "to_list", "map", "filter", "each", "find", "any", "all", "reduce", "to_s",
@@ -4207,7 +4207,21 @@ impl Checker<'_> {
                 }
                 return Ty::Str;
             }
-            ("reverse" | "sort", Ty::List(_)) => Some((vec![], r.clone())),
+            ("reverse" | "sort" | "uniq", Ty::List(_)) => Some((vec![], r.clone())),
+            ("sort_by" | "group_by", Ty::List(t)) => {
+                if count != 1 {
+                    self.error(format!("`{n}` expects 1 argument, got {count}"), span);
+                }
+                let f = self.fn_arg(
+                    exprs.first().copied().flatten(),
+                    block,
+                    Self::fn_of(vec![(**t).clone()]),
+                );
+                return match n {
+                    "sort_by" => r.clone(),
+                    _ => Ty::Hash(Box::new(Self::fn_ret(&f).widen()), Box::new(r.clone())),
+                };
+            }
             ("sum", Ty::List(t)) => Some((
                 vec![],
                 match &**t {

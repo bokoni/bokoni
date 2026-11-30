@@ -40,7 +40,7 @@ fn capabilities_are_given_by_the_host() {
     // Nothing by default: a clear error at the call.
     let r = run("Sys.env(\"HOME\")", Caps::NONE);
     assert!(
-        r.contains("`Sys.env`: the host does not allow access to environment variables"),
+        r.contains("`Sys.env`: the host does not allow access to the environment"),
         "{r}"
     );
     let r = run("Sys.cwd()", Caps::ENV);
@@ -465,7 +465,7 @@ fn time_and_math() {
              Time.format(-1), Time.parts(1709210096), Time.now() > 1.7e9]",
             Caps::NONE
         ),
-        r#"["1970-01-01 00:00:00", "2000-02-29 00:00:00.250 Tue Feb 060 2 951782400 %", "1969-12-31 23:59:59", {year: 2024, month: 2, day: 29, hour: 12, minute: 34, second: 56, weekday: 4}, true]"#
+        r#"["1970-01-01 00:00:00", "2000-02-29 00:00:00.250 Tue Feb 060 2 951782400 %", "1969-12-31 23:59:59", {year: 2024, month: 2, day: 29, hour: 12, minute: 34, second: 56, weekday: 4, offset: 0, zone: "UTC"}, true]"#
     );
     let r = run("Time.format(0, \"%Q\")", Caps::NONE);
     assert!(r.contains("unknown format `%Q`"), "{r}");
@@ -489,4 +489,120 @@ fn time_and_math() {
     );
     let r = run("Math.random_int(3, 1)", Caps::NONE);
     assert!(r.contains("empty range 3..1"), "{r}");
+}
+
+#[test]
+fn list_sort_by_uniq_group_by() {
+    assert_eq!(
+        run(
+            "let files = [(\"b.rs\", 30), (\"a.rs\", 10), (\"c.rs\", 20)]\n\
+             [files.sort_by(|f| f.1).map(|f| f.0), files.sort_by(|f| -f.1).map(|f| f.0), \
+             files.sort().map(|f| f.0), [3, 1, 3, 2, 1].uniq(), [[1], [1], [2]].uniq(), \
+             [\"ant\", \"bee\", \"ape\"].group_by(|w| w.slice(0, 1)), [true, false].sort(), \
+             [[2, 1], [1, 5], [1]].sort(), [1, 2, 3, 4].group_by(|x| x % 2 == 0)]",
+            Caps::NONE
+        ),
+        r#"[["a.rs", "c.rs", "b.rs"], ["b.rs", "c.rs", "a.rs"], ["a.rs", "b.rs", "c.rs"], [3, 1, 2], [[1], [2]], {"a" => ["ant", "ape"], "b" => ["bee"]}, [false, true], [[1], [1, 5], [2, 1]], {false => [1, 3], true => [2, 4]}]"#
+    );
+    // Stable: equal keys keep their order.
+    assert_eq!(
+        run(
+            "[\"bb\", \"a\", \"cc\", \"d\"].sort_by(|w| w.len())",
+            Caps::NONE
+        ),
+        r#"["a", "d", "bb", "cc"]"#
+    );
+    // Typed by the static checks.
+    assert_eq!(
+        run(
+            "def f(xs: [str]): {str => [str]} = xs.group_by(|w| w.slice(0, 1))\nf([\"ab\", \"b\"])",
+            Caps::NONE
+        ),
+        r#"{"a" => ["ab"], "b" => ["b"]}"#
+    );
+    let r = run("[1, \"a\"].sort_by(|x| x)", Caps::NONE);
+    assert!(r.contains("`sort_by` cannot compare"), "{r}");
+    let r = run("[1].group_by(|x| [x])", Caps::NONE);
+    assert!(r.contains("a hash key must be"), "{r}");
+}
+
+#[test]
+fn time_zones() {
+    // Fixed offsets and UTC: no capability needed.
+    assert_eq!(
+        run(
+            "let t = Time.make(2026, 7, 1, 14, 30, 15.5, tz: \"+05:30\")\n\
+             [t, Time.format(t, \"%F %T.%f %z\", tz: \"+05:30\"), Time.format(t, \"%T %Z %z\"), \
+             Time.make(2024, 2, 29)]",
+            Caps::NONE
+        ),
+        r#"[1782896415.5, "2026-07-01 14:30:15.500 +0530", "09:00:15 UTC +0000", 1709164800.0]"#
+    );
+    let r = run("Time.format(0, tz: \"Europe/Zurich\")", Caps::NONE);
+    assert!(
+        r.contains("the host does not allow access to the system's time zones"),
+        "{r}"
+    );
+    let r = run("Time.make(2026, 2, 30)", Caps::NONE);
+    assert!(r.contains("invalid day 30 for 2026-02"), "{r}");
+    let r = run("Time.format(0, tz: \"Nowhere/City\")", Caps::ENV);
+    assert!(r.contains("unknown time zone `Nowhere/City`"), "{r}");
+    let r = run("Time.format(0, tz: \"../../etc/passwd\")", Caps::ENV);
+    assert!(r.contains("unknown time zone"), "{r}");
+    // The system's database (where there is one).
+    if !std::path::Path::new("/usr/share/zoneinfo/Europe/Zurich").exists() {
+        return;
+    }
+    assert_eq!(
+        run(
+            "let t = Time.make(2026, 7, 1, 14, 0, 0, tz: \"Europe/Zurich\")\n\
+             let w = Time.make(2026, 1, 15, 9, tz: \"Europe/Zurich\")\n\
+             [Time.format(t, \"%F %T %z %Z\", tz: \"Europe/Zurich\"), \
+             Time.format(t, \"%T %Z\", tz: \"America/New_York\"), \
+             Time.format(t, \"%F %T %Z\", tz: \"Australia/Sydney\"), \
+             Time.format(w, \"%T %Z\", tz: \"Europe/Zurich\"), \
+             Time.parts(t, tz: \"Europe/Zurich\").offset, \
+             Time.format(Time.make(2026, 3, 29, 2, 30, tz: \"Europe/Zurich\"), \"%T %Z\", tz: \"Europe/Zurich\"), \
+             Time.format(Time.make(2026, 10, 25, 2, 30, tz: \"Europe/Zurich\"), \"%T %Z\", tz: \"Europe/Zurich\")]",
+            Caps::ENV
+        ),
+        r#"["2026-07-01 14:00:00 +0200 CEST", "08:00:00 EDT", "2026-07-01 22:00:00 AEST", "09:00:00 CET", 7200, "03:30:00 CEST", "02:30:00 CEST"]"#
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn commands_in_the_background() {
+    let r = shell(
+        "let t0 = Time.now()\n\
+         let a = $`sh -c 'sleep 0.3; echo A' &`\n\
+         let b = Proc.spawn([\"sh\", \"-c\", \"sleep 0.3; echo B; exit 3\"])\n\
+         let r = [a.pid > 0, a.cmd, Proc.running(a)]\n\
+         let ra = Proc.wait(a)\n\
+         let rb = Proc.wait?(b)\n\
+         r.push(ra.out)\n\
+         r.push(rb.code)\n\
+         r.push(Proc.running(a))\n\
+         r.push(Time.now() - t0 < 0.55)\n\
+         r.push(Proc.wait(a).out)\n\
+         let c = Proc.spawn([\"sleep\", \"10\"])\n\
+         Proc.kill(c)\n\
+         r.push(Proc.wait?(c).code)\n\
+         r.push((1..3).map(|i| $`echo #{i} &`).map(|j| Proc.wait(j).out))\n\
+         r",
+    );
+    assert_eq!(
+        r,
+        r#"[true, "sh -c 'sleep 0.3; echo A'", true, "A", 3, false, true, "A", 137, ["1", "2", "3"]]"#
+    );
+    let r = shell("let b = Proc.spawn([\"false\"])\nProc.wait(b)");
+    assert!(r.contains("`false` failed with code 1"), "{r}");
+    let r = shell("Proc.wait({id: 99})");
+    assert!(r.contains("no job 99"), "{r}");
+    let r = shell("Proc.wait(1)");
+    assert!(r.contains("expects a job"), "{r}");
+    let r = shell("$`a & b`");
+    assert!(r.contains("`&` in a command"), "{r}");
+    let r = shell("let j = $`no-such-program-bk &`");
+    assert!(r.contains("no-such-program-bk: command not found"), "{r}");
 }

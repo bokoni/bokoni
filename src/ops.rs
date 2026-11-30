@@ -59,7 +59,7 @@ methods! {
     Lines = "lines", Words = "words", PadLeft = "pad_left", PadRight = "pad_right",
     Repeat = "repeat", IndexOf = "index_of", Slice = "slice", TrimStart = "trim_start",
     TrimEnd = "trim_end", Count = "count", RemovePrefix = "remove_prefix",
-    RemoveSuffix = "remove_suffix",
+    RemoveSuffix = "remove_suffix", SortBy = "sort_by", Uniq = "uniq", GroupBy = "group_by",
     ToIOpt = "to_i?", ToFOpt = "to_f?",
     Abs = "abs", Floor = "floor", Ceil = "ceil", Round = "round", Sqrt = "sqrt",
     Call = "call", ToList = "to_list", IsNil = "nil?", RespondsTo = "responds_to?",
@@ -707,6 +707,65 @@ impl Runtime {
                 }
                 Ok(Value::list(v))
             }
+            (M::SortBy, Value::List(l)) => {
+                n(1)?;
+                let f = args[0].clone();
+                let items = l.borrow().clone();
+                // Each key computed once.
+                let mut keyed = Vec::with_capacity(items.len());
+                let rep = &mut crate::vm::Repeated::default();
+                for v in items {
+                    let k = self.call_each(&f, v.clone(), span, rep)?;
+                    keyed.push((k, v));
+                }
+                let mut err = None;
+                keyed.sort_by(|(a, _), (b, _)| match compare(a, b) {
+                    Some(o) => o,
+                    None => {
+                        err.get_or_insert((a.type_name(), b.type_name()));
+                        std::cmp::Ordering::Equal
+                    }
+                });
+                if let Some((a, b)) = err {
+                    return type_err(format!("`sort_by` cannot compare {a} and {b}"), span);
+                }
+                Ok(Value::list(keyed.into_iter().map(|(_, v)| v).collect()))
+            }
+            (M::Uniq, Value::List(l)) => {
+                n(0)?;
+                let items = l.borrow().clone();
+                let mut seen: crate::intern::FxHashSet<HashKey> = Default::default();
+                let mut out: Vec<Value> = Vec::new();
+                for v in items {
+                    let new = match HashKey::from_value(&v) {
+                        Some(k) => seen.insert(k),
+                        // (Other values: compared with those kept.)
+                        None => !out.iter().any(|o| o.equals(&v)),
+                    };
+                    if new {
+                        out.push(v);
+                    }
+                }
+                Ok(Value::list(out))
+            }
+            (M::GroupBy, Value::List(l)) => {
+                n(1)?;
+                let f = args[0].clone();
+                let items = l.borrow().clone();
+                let mut groups = crate::value::HashMap::default();
+                let rep = &mut crate::vm::Repeated::default();
+                for v in items {
+                    let k = self.call_each(&f, v.clone(), span, rep)?;
+                    let key = self.hash_key(&k, span)?;
+                    match groups.get(&key) {
+                        Some(Value::List(g)) => g.borrow_mut().push(v),
+                        _ => groups.insert(key, Value::list(vec![v])),
+                    }
+                }
+                let h = Value::Hash(std::rc::Rc::new(std::cell::RefCell::new(groups)));
+                crate::gc::track(&h);
+                Ok(h)
+            }
             (M::Sum, Value::List(l)) => {
                 n(0)?;
                 // (`binary` runs no script code: the list cannot change meanwhile.)
@@ -893,13 +952,35 @@ pub(crate) fn as_f64(v: &Value) -> f64 {
     }
 }
 
+/// Order of `sort`, `min`, `max`: numbers, strings, `false` before `true`; tuples and
+/// lists element by element (a shorter one first when it is a prefix).
 pub(crate) fn compare(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
+    fn items(xs: &[Value], ys: &[Value]) -> Option<std::cmp::Ordering> {
+        for (x, y) in xs.iter().zip(ys) {
+            match compare(x, y)? {
+                std::cmp::Ordering::Equal => {}
+                o => return Some(o),
+            }
+        }
+        Some(xs.len().cmp(&ys.len()))
+    }
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
         (Value::Int(_) | Value::Float(_), Value::Int(_) | Value::Float(_)) => {
             as_f64(a).partial_cmp(&as_f64(b))
         }
         (Value::Str(x), Value::Str(y)) => Some(x.cmp(y)),
+        (Value::Bool(x), Value::Bool(y)) => Some(x.cmp(y)),
+        (Value::Tuple(x), Value::Tuple(y)) => {
+            let (x, y): (Vec<Value>, Vec<Value>) =
+                (x.iter().cloned().collect(), y.iter().cloned().collect());
+            items(&x, &y)
+        }
+        (Value::List(x), Value::List(y)) => {
+            // (Copies: comparing runs no script code, but `x` may be `y`.)
+            let (x, y) = (x.borrow().clone(), y.borrow().clone());
+            items(&x, &y)
+        }
         _ => None,
     }
 }

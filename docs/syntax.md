@@ -963,7 +963,7 @@ What touches the system needs the host's permission: an embedded engine has none
 (caught by `rescue`):
 
 ```ruby
-Sys.env("HOME")   # error: `Sys.env`: the host does not allow access to environment variables (`Caps::ENV`)
+Sys.env("HOME")   # error: `Sys.env`: the host does not allow access to the environment: variables, time zones (`Caps::ENV`)
 ```
 
 ```rust
@@ -1085,6 +1085,39 @@ Proc.run?([…]), Proc.sh?(…)                             # no error if it fai
 Proc.which("git")                                       # its path, nil if not in PATH
 ```
 
+In the background: a command ending with `&`, or `Proc.spawn`, starts and the script
+goes on; `Proc.wait` gives its result.
+
+```ruby
+let build = $`cargo build --release &`          # {id, pid, cmd}
+let tests = Proc.spawn(["npm", "test"], cwd: "web")
+let r = Proc.wait(build)                        # {out, err, code, ok}; an error if it failed
+Proc.wait?(tests).ok                            # no error if it failed
+let jobs = hosts.map(|h| $`ping -c 1 #{h} &`)
+let answers = jobs.map(|j| Proc.wait?(j).ok)    # all at once
+Proc.running(build)                             # still going?
+Proc.kill(build)
+
+$`python3 -m http.server 8000 &`                # alone on its line: its output to the terminal
+```
+
+- Captured, what it writes is kept for `Proc.wait` (read meanwhile, so it never
+  blocks); alone on its line or with `live: true`, it goes to the terminal as it comes.
+- Waiting for a job again gives the same result; a job killed ends with code 137.
+- A command not waited for keeps running after the script.
+
+### Lists
+
+Besides `map`, `filter`, `find`, `any`, `all`, `reduce`, `sum`, `min`, `max`, `sort`…:
+
+```ruby
+files.sort_by(|f| Fs.size(f))           # by a key (computed once each); equal keys keep their order
+files.sort_by(|f| -Fs.size(f))          # largest first
+[3, 1, 3, 2].uniq()                     # [3, 1, 2]: the first of each
+words.group_by(|w| w.len())             # {3 => ["ant", "bee"], 4 => ["frog"]}: a hash, in order
+[("b", 2), ("a", 9)].sort()             # tuples and lists element by element; false before true
+```
+
 ### Strings
 
 Methods of `str` (positions and lengths count characters, not bytes):
@@ -1144,9 +1177,13 @@ Json.write(config, pretty: true)                  # indented by two spaces
 let t0 = Time.now()                         # seconds since 1970 (UTC), a float
 Time.sleep(0.5)
 print("took #{Time.now() - t0} s")
-Time.format(t0)                             # "2026-11-28 14:03:59" (UTC)
-Time.format(t0, "%F %T.%f")                 # %Y %m %d %H %M %S %f %j %u %a %b %F %T %s %%
-Time.parts(t0)                              # {year, month, day, hour, minute, second, weekday}
+Time.format(t0)                             # "2026-11-28 14:03:59" (UTC by default)
+Time.format(t0, "%F %T.%f")                 # %Y %m %d %H %M %S %f %j %u %a %b %F %T %z %Z %s %%
+Time.format(t0, "%F %T %Z", tz: "local")    # "2026-11-28 15:03:59 CET"
+Time.format(t0, "%T %z", tz: "America/New_York")
+Time.parts(t0, tz: "Asia/Tokyo")            # {year, month, day, hour, minute, second, weekday, offset, zone}
+Time.make(2026, 3, 29, 14, 30, tz: "Europe/Zurich")   # the instant of a date (hour, minute, second: 0)
+Time.zone()                                 # the local zone: "Europe/Zurich"
 
 Math::PI                                    # also Math::E
 Math.sqrt(2)                                # also 2.sqrt(); sin cos tan asin acos atan atan2
@@ -1156,6 +1193,13 @@ Math.random()                               # [0, 1); not for secrets
 Math.random_int(1, 6)                       # both included
 Math.seed(42)                               # the same numbers each time
 ```
+
+- `tz:` is `"UTC"` (the default), a fixed offset (`"+02:00"`, `"-0530"`), `"local"` (`TZ`,
+  otherwise `/etc/localtime`), or a name of the system's database (`"Europe/Zurich"`,
+  read from `/usr/share/zoneinfo`; `Caps::ENV`). Past dates follow the database's
+  changes, future ones its rule.
+- `Time.make` of a time the clocks skip (02:30 when they go forward) takes it as if
+  they had not changed yet; of a time they go through twice, the first.
 
 ## Comments
 

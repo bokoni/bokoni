@@ -153,6 +153,8 @@ pub struct Runtime {
     pub caps: crate::stdlib::Caps,
     /// `Sys.args()`.
     pub script_args: Vec<String>,
+    /// Commands started in the background (`Proc.spawn`), by id.
+    pub(crate) jobs: Vec<Option<Box<dyn std::any::Any>>>,
     /// Maximum call depth (guards against infinite recursion).
     pub max_depth: usize,
     pub(crate) depth: usize,
@@ -233,6 +235,7 @@ impl Runtime {
             err_is_stderr: true,
             caps: crate::stdlib::Caps::NONE,
             script_args: Vec::new(),
+            jobs: Vec::new(),
             max_depth: 1000,
             depth: 0,
             methods,

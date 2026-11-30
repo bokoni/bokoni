@@ -1,8 +1,11 @@
-//! `Time`: the clock (seconds since 1970, UTC), waiting, dates.
+//! `Time`: the clock (seconds since 1970, UTC), waiting, dates in a time zone (UTC by
+//! default; `tz: "local"`, `"Europe/Zurich"`, `"+02:00"`).
 
+use super::tz::{self, Zone};
 use super::{Args, Caps, R, StdFn};
 use crate::value::{Record, Value};
 use crate::vm::Runtime;
+use std::rc::Rc;
 
 pub(super) static FNS: &[StdFn] = &[
     StdFn {
@@ -20,16 +23,50 @@ pub(super) static FNS: &[StdFn] = &[
     StdFn {
         name: "Time::format",
         cap: Caps::NONE,
-        named: &[],
+        named: &["tz"],
         f: format,
     },
     StdFn {
         name: "Time::parts",
         cap: Caps::NONE,
-        named: &[],
+        named: &["tz"],
         f: parts,
     },
+    StdFn {
+        name: "Time::make",
+        cap: Caps::NONE,
+        named: &["tz"],
+        f: make,
+    },
+    StdFn {
+        name: "Time::zone",
+        cap: Caps::ENV,
+        named: &[],
+        f: zone,
+    },
 ];
+
+/// The zone of `tz:` (UTC without it). The system's zones need `Caps::ENV`.
+fn tz_arg(rt: &mut Runtime, a: &mut Args) -> R<Rc<Zone>> {
+    let name = match &a.named(rt, "tz") {
+        None | Some(Value::Nil) => "UTC".to_string(),
+        Some(Value::Str(s)) => s.to_string(),
+        Some(v) => return Err(a.err(format!("`tz:` must be a str, got {}", v.type_name()))),
+    };
+    if !tz::is_builtin(&name) && !rt.caps.contains(Caps::ENV) {
+        return Err(a.err(format!(
+            "time zone `{name}`: the host does not allow access to the system's time zones \
+             (`Caps::ENV`)"
+        )));
+    }
+    tz::zone(&name).map_err(|e| a.err(e))
+}
+
+/// The local time of `t` in `z`, as seconds since 1970 of that clock, and the offset.
+fn local(z: &Zone, t: f64) -> (f64, tz::Local) {
+    let l = z.at(t.floor() as i64);
+    (t + l.offset as f64, l)
+}
 
 /// `Time.now()`: seconds since 1970-01-01 UTC, a `float` (to the microsecond).
 fn now(_: &mut Runtime, a: &mut Args) -> R {
@@ -105,18 +142,21 @@ fn time_arg(a: &Args) -> R<f64> {
     Ok(t)
 }
 
-/// `Time.format(t, "%Y-%m-%d %H:%M:%S")` (the default), in UTC: `%Y` `%m` `%d` `%H` `%M`
-/// `%S`, `%f` the milliseconds, `%j` the day of the year, `%u` the weekday (1 = Monday),
-/// `%a` / `%b` the day's and month's names (`Mon`, `Jan`), `%F` = `%Y-%m-%d`,
-/// `%T` = `%H:%M:%S`, `%s` the seconds since 1970, `%%`.
-fn format(_: &mut Runtime, a: &mut Args) -> R {
+/// `Time.format(t, "%Y-%m-%d %H:%M:%S", tz:)` (that format by default): `%Y` `%m` `%d`
+/// `%H` `%M` `%S`, `%f` the milliseconds, `%j` the day of the year, `%u` the weekday
+/// (1 = Monday), `%a` / `%b` the day's and month's names (`Mon`, `Jan`), `%F` =
+/// `%Y-%m-%d`, `%T` = `%H:%M:%S`, `%z` the offset (`+0200`), `%Z` its name (`CEST`), `%s`
+/// the seconds since 1970, `%%`.
+fn format(rt: &mut Runtime, a: &mut Args) -> R {
     a.at_most(2)?;
     let t = time_arg(a)?;
+    let z = tz_arg(rt, a)?;
     let fmt = match a.opt(1) {
         Some(_) => a.str(1)?,
         None => "%Y-%m-%d %H:%M:%S".to_string(),
     };
-    let c = civil(t);
+    let (lt, l) = local(&z, t);
+    let c = civil(lt);
     const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -143,6 +183,12 @@ fn format(_: &mut Runtime, a: &mut Args) -> R {
             Some('F') => out.push_str(&format!("{:04}-{:02}-{:02}", c.year, c.month, c.day)),
             Some('T') => out.push_str(&format!("{:02}:{:02}:{:02}", c.hour, c.minute, c.second)),
             Some('s') => out.push_str(&(t.floor() as i64).to_string()),
+            Some('z') => {
+                let o = l.offset.abs();
+                let sign = if l.offset < 0 { '-' } else { '+' };
+                out.push_str(&format!("{sign}{:02}{:02}", o / 3600, o % 3600 / 60));
+            }
+            Some('Z') => out.push_str(&l.abbr),
             Some('%') => out.push('%'),
             Some(o) => return Err(a.err(format!("unknown format `%{o}`"))),
             None => return Err(a.err("`%` at the end of the format")),
@@ -151,22 +197,65 @@ fn format(_: &mut Runtime, a: &mut Args) -> R {
     Ok(Value::str(&out))
 }
 
-/// `Time.parts(t)`: `{year, month, day, hour, minute, second, weekday}` (UTC; weekday
-/// 1 = Monday).
+/// `Time.parts(t, tz:)`: `{year, month, day, hour, minute, second, weekday, offset,
+/// zone}` (weekday 1 = Monday; offset in seconds east of UTC, zone its name: `CEST`).
 fn parts(rt: &mut Runtime, a: &mut Args) -> R {
     a.at_most(1)?;
-    let c = civil(time_arg(a)?);
-    let mut f = |n: &str, v: i64| (rt.interner.intern(n), Value::Int(v));
+    let t = time_arg(a)?;
+    let z = tz_arg(rt, a)?;
+    let (lt, l) = local(&z, t);
+    let c = civil(lt);
+    let mut f = |n: &str, v: Value| (rt.interner.intern(n), v);
     let fields = vec![
-        f("year", c.year),
-        f("month", c.month),
-        f("day", c.day),
-        f("hour", c.hour),
-        f("minute", c.minute),
-        f("second", c.second),
-        f("weekday", c.weekday),
+        f("year", Value::Int(c.year)),
+        f("month", Value::Int(c.month)),
+        f("day", Value::Int(c.day)),
+        f("hour", Value::Int(c.hour)),
+        f("minute", Value::Int(c.minute)),
+        f("second", Value::Int(c.second)),
+        f("weekday", Value::Int(c.weekday)),
+        f("offset", Value::Int(l.offset)),
+        f("zone", Value::str(&l.abbr)),
     ];
     let v = Value::Record(std::rc::Rc::new(std::cell::RefCell::new(Record { fields })));
     crate::gc::track(&v);
     Ok(v)
+}
+
+/// `Time.make(2026, 3, 29, 14, 30, 0, tz: "Europe/Zurich")`: the instant (seconds since
+/// 1970) of that date; hour, minute, second 0 by default. A time the clocks skip is
+/// taken as if they had not changed yet; one they go through twice, the first.
+fn make(rt: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(6)?;
+    let y = a.int(0)?;
+    let m = a.int(1)?;
+    let d = a.int(2)?;
+    let h = a.opt_int(3)?.unwrap_or(0);
+    let mi = a.opt_int(4)?.unwrap_or(0);
+    let sec = match a.opt(5) {
+        Some(_) => a.num(5)?,
+        None => 0.0,
+    };
+    if !(-100_000..=100_000).contains(&y) {
+        return Err(a.err(format!("year out of range: {y}")));
+    }
+    if !(1..=12).contains(&m) {
+        return Err(a.err(format!("invalid month {m}")));
+    }
+    if d < 1 || d > tz::month_len(y, m) {
+        return Err(a.err(format!("invalid day {d} for {y}-{m:02}")));
+    }
+    if !(0..24).contains(&h) || !(0..60).contains(&mi) || !(0.0..60.0).contains(&sec) {
+        return Err(a.err(format!("invalid time {h}:{mi:02}:{sec:02}")));
+    }
+    let z = tz_arg(rt, a)?;
+    let whole = sec.floor();
+    let local = tz::days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60 + whole as i64;
+    Ok(Value::Float(z.to_utc(local) as f64 + (sec - whole)))
+}
+
+/// `Time.zone()`: the name of the local time zone (`"Europe/Zurich"`).
+fn zone(_: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(0)?;
+    Ok(Value::str(&tz::local_name()))
 }

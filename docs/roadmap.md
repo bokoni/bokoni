@@ -627,6 +627,15 @@ Phases, each its own commits:
       nesting limited) / `Json.parse?` / `Json.write` (`pretty:`; the conventions of
       `serialize.rs`); `Time.now`, `sleep`, `format`, `parts` (UTC); `Math` (`PI`, `E`,
       trigonometry, `exp`, `ln`, `pow`, `hypot`, `random`, `random_int`, `seed`)
+- [x] **5. Lists, time zones, the background**: `sort_by` (keys computed once, stable),
+      `uniq`, `group_by` (a hash in the order met); `sort` / `min` / `max` of tuples and
+      lists element by element, of `bool`s. Time zones without a dependency
+      (`src/stdlib/tz.rs`): the system's TZif files and their POSIX rule for the years
+      after, `"local"` (`TZ`, `/etc/localtime`), fixed offsets; `tz:` for
+      `Time.format` (`%z`, `%Z`) and `Time.parts`, `Time.make` (a date → its instant),
+      `Time.zone`; checked against `date` on four zones, both hemispheres. Commands in
+      the background: `` $`…&` `` and `Proc.spawn` return a job, `Proc.wait` (`?`),
+      `Proc.running`, `Proc.kill`; their output read by threads meanwhile
 
 ### Next
 
