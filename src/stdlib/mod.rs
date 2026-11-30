@@ -5,6 +5,10 @@
 //! embedded engine has none by default. The functions are always declared, so a script
 //! is checked the same way wherever it runs: without the capability, a call is an error.
 
+mod cli;
+mod csv;
+mod digest;
+mod encode;
 mod fs;
 mod json;
 mod math;
@@ -12,14 +16,17 @@ mod path;
 mod proc;
 mod re;
 mod sys;
+mod term;
 mod time;
 mod tz;
 
 use crate::diagnostic::Error;
 use crate::intern::Symbol;
 use crate::span::Span;
-use crate::value::Value;
+use crate::value::{HashKey, HashMap, Record, Value};
 use crate::vm::{CallArgs, Runtime};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// What a host lets scripts do to the system.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,6 +105,11 @@ pub(crate) fn functions() -> impl Iterator<Item = &'static StdFn> {
         .chain(json::FNS)
         .chain(time::FNS)
         .chain(math::FNS)
+        .chain(cli::FNS)
+        .chain(term::fns())
+        .chain(csv::FNS)
+        .chain(encode::FNS)
+        .chain(digest::FNS)
 }
 
 /// Constants of the standard library (`Math::PI`).
@@ -111,6 +123,33 @@ pub(crate) fn modules() -> impl Iterator<Item = &'static str> {
         .map(|f| f.name)
         .chain(constants().into_iter().map(|(n, _)| n))
         .filter_map(|n| n.split_once("::").map(|(m, _)| m))
+}
+
+/// A record of `fields`, in that order.
+pub(crate) fn record(rt: &mut Runtime, fields: Vec<(&str, Value)>) -> Value {
+    let fields = fields
+        .into_iter()
+        .map(|(n, v)| (rt.interner.intern(n), v))
+        .collect();
+    let v = Value::Record(Rc::new(RefCell::new(Record { fields })));
+    crate::gc::track(&v);
+    v
+}
+
+/// A hash of `items` (string keys), in that order.
+pub(crate) fn hash(items: impl IntoIterator<Item = (String, Value)>) -> Value {
+    let mut h = HashMap::default();
+    for (k, v) in items {
+        h.insert(HashKey::Str(k.as_str().into()), v);
+    }
+    let v = Value::Hash(Rc::new(RefCell::new(h)));
+    crate::gc::track(&v);
+    v
+}
+
+/// A list of strings.
+pub(crate) fn strs(items: impl IntoIterator<Item = String>) -> Value {
+    Value::list(items.into_iter().map(|s| Value::str(&s)).collect())
 }
 
 /// Calls `f`, if the host allows it.
@@ -214,6 +253,23 @@ impl Args {
         }
     }
 
+    /// Positional argument `i` as a `str`, if given (and not `nil`).
+    pub fn opt_str(&self, i: usize) -> R<Option<String>> {
+        match self.pos.get(i) {
+            None | Some(Value::Nil) => Ok(None),
+            Some(_) => self.str(i).map(Some),
+        }
+    }
+
+    /// Named argument `name` as a `str` (`nil` or absent: `None`).
+    pub fn named_str(&mut self, rt: &Runtime, name: &str) -> R<Option<String>> {
+        match &self.named(rt, name) {
+            None | Some(Value::Nil) => Ok(None),
+            Some(Value::Str(s)) => Ok(Some(s.to_string())),
+            Some(v) => Err(self.type_err(&format!("`{name}:`"), "a str", v)),
+        }
+    }
+
     pub fn opt_int(&self, i: usize) -> R<Option<i64>> {
         match self.pos.get(i) {
             Some(Value::Int(n)) => Ok(Some(*n)),
@@ -249,5 +305,22 @@ impl Args {
             )));
         }
         Ok(())
+    }
+}
+
+/// Temporary files and directories made by `Fs.temp`, removed when dropped (at the end
+/// of the script).
+#[derive(Default)]
+pub struct Temps(pub(crate) Vec<std::path::PathBuf>);
+
+impl Drop for Temps {
+    fn drop(&mut self) {
+        for p in self.0.drain(..).rev() {
+            let _ = if p.is_dir() {
+                std::fs::remove_dir_all(&p)
+            } else {
+                std::fs::remove_file(&p)
+            };
+        }
     }
 }

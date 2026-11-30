@@ -155,6 +155,10 @@ pub struct Runtime {
     pub script_args: Vec<String>,
     /// Commands started in the background (`Proc.spawn`), by id.
     pub(crate) jobs: Vec<Option<Box<dyn std::any::Any>>>,
+    /// Whether `Term`'s colors are on (`None`: not decided yet).
+    pub(crate) color: Option<bool>,
+    /// Temporary files and directories (`Fs.temp`), removed with the runtime.
+    pub(crate) temps: crate::stdlib::Temps,
     /// Maximum call depth (guards against infinite recursion).
     pub max_depth: usize,
     pub(crate) depth: usize,
@@ -236,6 +240,8 @@ impl Runtime {
             caps: crate::stdlib::Caps::NONE,
             script_args: Vec::new(),
             jobs: Vec::new(),
+            color: None,
+            temps: Default::default(),
             max_depth: 1000,
             depth: 0,
             methods,

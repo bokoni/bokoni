@@ -39,6 +39,18 @@ pub(super) static FNS: &[StdFn] = &[
         f: make,
     },
     StdFn {
+        name: "Time::parse",
+        cap: Caps::NONE,
+        named: &["tz"],
+        f: parse,
+    },
+    StdFn {
+        name: "Time::parse?",
+        cap: Caps::NONE,
+        named: &["tz"],
+        f: parse_opt,
+    },
+    StdFn {
         name: "Time::zone",
         cap: Caps::ENV,
         named: &[],
@@ -258,4 +270,323 @@ fn make(rt: &mut Runtime, a: &mut Args) -> R {
 fn zone(_: &mut Runtime, a: &mut Args) -> R {
     a.at_most(0)?;
     Ok(Value::str(&tz::local_name()))
+}
+
+const MONTH_NAMES: [&str; 12] = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+const DAY_NAMES: [&str; 7] = [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+
+/// What a text gives of a date.
+#[derive(Default)]
+struct Read {
+    year: Option<i64>,
+    month: Option<i64>,
+    day: Option<i64>,
+    yday: Option<i64>,
+    hour: i64,
+    minute: i64,
+    second: i64,
+    frac: f64,
+    offset: Option<i64>,
+    epoch: Option<f64>,
+}
+
+struct Cursor<'a> {
+    s: &'a [u8],
+    pos: usize,
+}
+
+impl Cursor<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.pos).copied()
+    }
+
+    fn eat(&mut self, c: u8) -> bool {
+        if self.peek() == Some(c) {
+            self.pos += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// `min` to `max` digits.
+    fn num(&mut self, min: usize, max: usize, what: &str) -> Result<i64, String> {
+        let start = self.pos;
+        while self.pos - start < max && self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            self.pos += 1;
+        }
+        if self.pos - start < min {
+            return Err(format!("expected the {what} at {start}"));
+        }
+        let t = std::str::from_utf8(&self.s[start..self.pos]).unwrap();
+        t.parse().map_err(|_| format!("invalid {what} at {start}"))
+    }
+
+    /// The digits after a `.`, as a fraction of a second.
+    fn frac(&mut self) -> Result<f64, String> {
+        let start = self.pos;
+        while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            self.pos += 1;
+        }
+        if self.pos == start {
+            return Err(format!("expected digits at {start}"));
+        }
+        let t = std::str::from_utf8(&self.s[start..self.pos]).unwrap();
+        Ok(format!("0.{t}").parse().unwrap())
+    }
+
+    /// `Z`, `+02`, `+0200`, `+02:00`.
+    fn offset(&mut self) -> Result<i64, String> {
+        if self.eat(b'Z') || self.eat(b'z') {
+            return Ok(0);
+        }
+        let sign = match self.peek() {
+            Some(b'+') => 1,
+            Some(b'-') => -1,
+            _ => {
+                return Err(format!(
+                    "expected an offset (`Z`, `+02:00`) at {}",
+                    self.pos
+                ));
+            }
+        };
+        self.pos += 1;
+        let h = self.num(2, 2, "offset")?;
+        let colon = self.eat(b':');
+        let m = if colon || self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            self.num(2, 2, "offset")?
+        } else {
+            0
+        };
+        if h > 23 || m > 59 {
+            return Err("invalid offset".into());
+        }
+        Ok(sign * (h * 3600 + m * 60))
+    }
+
+    /// One of `names` (whole or its first three letters), any case: its index.
+    fn name(&mut self, names: &[&str], what: &str) -> Result<i64, String> {
+        let rest = &self.s[self.pos..];
+        let lower: Vec<u8> = rest.iter().take(9).map(u8::to_ascii_lowercase).collect();
+        for (i, n) in names.iter().enumerate() {
+            for len in [n.len(), 3] {
+                if lower.starts_with(&n.as_bytes()[..len]) {
+                    self.pos += len;
+                    return Ok(i as i64);
+                }
+            }
+        }
+        Err(format!("expected a {what} name at {}", self.pos))
+    }
+}
+
+/// ISO 8601: `2026-03-29`, then `T` (or a space) and `14:30`, `:05`, `.250`, then `Z` or
+/// an offset.
+fn read_iso(c: &mut Cursor) -> Result<Read, String> {
+    let mut r = Read::default();
+    let neg = c.eat(b'-');
+    let y = c.num(4, 6, "year")?;
+    r.year = Some(if neg { -y } else { y });
+    if !c.eat(b'-') {
+        return Err(format!("expected `-` at {}", c.pos));
+    }
+    r.month = Some(c.num(2, 2, "month")?);
+    if !c.eat(b'-') {
+        return Err(format!("expected `-` at {}", c.pos));
+    }
+    r.day = Some(c.num(2, 2, "day")?);
+    if c.peek().is_none() {
+        return Ok(r);
+    }
+    if !(c.eat(b'T') || c.eat(b't') || c.eat(b' ')) {
+        return Err(format!("expected `T` at {}", c.pos));
+    }
+    r.hour = c.num(2, 2, "hour")?;
+    if !c.eat(b':') {
+        return Err(format!("expected `:` at {}", c.pos));
+    }
+    r.minute = c.num(2, 2, "minute")?;
+    if c.eat(b':') {
+        r.second = c.num(2, 2, "second")?;
+        if c.eat(b'.') || c.eat(b',') {
+            r.frac = c.frac()?;
+        }
+    }
+    if c.peek().is_some() {
+        r.offset = Some(c.offset()?);
+    }
+    Ok(r)
+}
+
+/// After `fmt` (the directives of `Time.format`, `%Z` excepted).
+fn read_fmt(c: &mut Cursor, fmt: &str) -> Result<Read, String> {
+    let mut r = Read::default();
+    let mut f = fmt.chars();
+    while let Some(ch) = f.next() {
+        if ch.is_whitespace() {
+            while c.peek().is_some_and(|b| b.is_ascii_whitespace()) {
+                c.pos += 1;
+            }
+            continue;
+        }
+        if ch != '%' {
+            let mut buf = [0; 4];
+            for &b in ch.encode_utf8(&mut buf).as_bytes() {
+                if !c.eat(b) {
+                    return Err(format!("expected {ch:?} at {}", c.pos));
+                }
+            }
+            continue;
+        }
+        match f.next() {
+            Some('Y') => {
+                let neg = c.eat(b'-');
+                let y = c.num(1, 6, "year")?;
+                r.year = Some(if neg { -y } else { y });
+            }
+            Some('m') => r.month = Some(c.num(1, 2, "month")?),
+            Some('d') => r.day = Some(c.num(1, 2, "day")?),
+            Some('H') => r.hour = c.num(1, 2, "hour")?,
+            Some('M') => r.minute = c.num(1, 2, "minute")?,
+            Some('S') => r.second = c.num(1, 2, "second")?,
+            Some('f') => r.frac = c.frac()?,
+            Some('j') => r.yday = Some(c.num(1, 3, "day of the year")?),
+            Some('b') => r.month = Some(c.name(&MONTH_NAMES, "month")? + 1),
+            Some('a') => {
+                c.name(&DAY_NAMES, "day")?;
+            }
+            Some('u') => {
+                c.num(1, 1, "weekday")?;
+            }
+            Some('F') => {
+                let mut s = read_fmt(c, "%Y-%m-%d")?;
+                (r.year, r.month, r.day) = (s.year.take(), s.month.take(), s.day.take());
+            }
+            Some('T') => {
+                let s = read_fmt(c, "%H:%M:%S")?;
+                (r.hour, r.minute, r.second) = (s.hour, s.minute, s.second);
+            }
+            Some('z') => r.offset = Some(c.offset()?),
+            Some('s') => {
+                let neg = c.eat(b'-');
+                let n = c.num(1, 15, "seconds")? as f64;
+                let fr = if c.eat(b'.') { c.frac()? } else { 0.0 };
+                r.epoch = Some(if neg { -(n + fr) } else { n + fr });
+            }
+            Some('%') => {
+                if !c.eat(b'%') {
+                    return Err(format!("expected '%' at {}", c.pos));
+                }
+            }
+            Some(o) => return Err(format!("`%{o}` cannot be read")),
+            None => return Err("`%` at the end of the format".into()),
+        }
+    }
+    Ok(r)
+}
+
+fn parse_impl(rt: &mut Runtime, a: &mut Args, opt: bool) -> R {
+    a.at_most(2)?;
+    let text = a.str(0)?;
+    let fmt = a.opt_str(1)?;
+    let z = tz_arg(rt, a)?;
+    let mut c = Cursor {
+        s: text.trim().as_bytes(),
+        pos: 0,
+    };
+    let r = match &fmt {
+        None => read_iso(&mut c),
+        Some(f) => read_fmt(&mut c, f),
+    }
+    .and_then(|r| {
+        if c.pos < c.s.len() {
+            return Err(format!("unexpected text at {}", c.pos));
+        }
+        if let Some(e) = r.epoch {
+            return Ok(e);
+        }
+        let y = r.year.unwrap_or(1970);
+        if !(-100_000..=100_000).contains(&y) {
+            return Err(format!("year out of range: {y}"));
+        }
+        let (m, d) = match (r.month, r.day, r.yday) {
+            (None, None, Some(j)) => {
+                let leap = tz::month_len(y, 2) == 29;
+                if j < 1 || j > 365 + leap as i64 {
+                    return Err(format!("invalid day of the year {j}"));
+                }
+                let mut m = 1;
+                let mut left = j;
+                while left > tz::month_len(y, m) {
+                    left -= tz::month_len(y, m);
+                    m += 1;
+                }
+                (m, left)
+            }
+            (m, d, _) => (m.unwrap_or(1), d.unwrap_or(1)),
+        };
+        if !(1..=12).contains(&m) {
+            return Err(format!("invalid month {m}"));
+        }
+        if d < 1 || d > tz::month_len(y, m) {
+            return Err(format!("invalid day {d} for {y}-{m:02}"));
+        }
+        // (A leap second, 60, is taken as the next minute's 0.)
+        if r.hour > 24
+            || r.minute > 59
+            || r.second > 60
+            || (r.hour == 24 && (r.minute, r.second, r.frac) != (0, 0, 0.0))
+        {
+            return Err(format!(
+                "invalid time {}:{:02}:{:02}",
+                r.hour, r.minute, r.second
+            ));
+        }
+        let local =
+            tz::days_from_civil(y, m, d) * 86_400 + r.hour * 3600 + r.minute * 60 + r.second;
+        let utc = match r.offset {
+            Some(o) => local - o,
+            None => z.to_utc(local),
+        };
+        Ok(utc as f64 + r.frac)
+    });
+    match r {
+        Ok(t) => Ok(Value::Float(t)),
+        Err(_) if opt => Ok(Value::Nil),
+        Err(e) => Err(a.err(format!("{text:?}: {e}"))),
+    }
+}
+
+/// `Time.parse("2026-03-29T14:30:00Z")`: the instant (seconds since 1970) of an ISO 8601
+/// date (`2026-03-29`, `2026-03-29 14:30`, `…:05.250`, `…+02:00`); `Time.parse(s, fmt)`:
+/// after the directives of `Time.format` (`%Z` excepted; a space matches any spaces).
+/// Without an offset in the text, the time is in `tz:` (UTC by default). `Time.parse?`:
+/// `nil` if it cannot be read.
+fn parse(rt: &mut Runtime, a: &mut Args) -> R {
+    parse_impl(rt, a, false)
+}
+
+fn parse_opt(rt: &mut Runtime, a: &mut Args) -> R {
+    parse_impl(rt, a, true)
 }

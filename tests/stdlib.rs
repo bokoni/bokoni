@@ -606,3 +606,274 @@ fn commands_in_the_background() {
     let r = shell("let j = $`no-such-program-bk &`");
     assert!(r.contains("no-such-program-bk: command not found"), "{r}");
 }
+
+/// The output, error output and result (or exit code) of `src`.
+fn streams(src: &str, caps: Caps) -> (String, String, String) {
+    let (out, err) = (
+        Rc::new(RefCell::new(String::new())),
+        Rc::new(RefCell::new(String::new())),
+    );
+    let mut e = Engine::new();
+    let o = out.clone();
+    e.set_output(move |s| o.borrow_mut().push_str(s));
+    let w = err.clone();
+    e.set_error_output(move |s| w.borrow_mut().push_str(s));
+    e.allow(caps);
+    let r = match e.eval(src) {
+        Ok(v) => e.inspect(&v),
+        Err(err) => match err.exit_code() {
+            Some(c) => format!("exit {c}"),
+            None => err.render(src, "test"),
+        },
+    };
+    let (o, w) = (out.borrow().clone(), err.borrow().clone());
+    (o, w, r)
+}
+
+const USAGE: &str = r#"let usage = "
+  Usage: deploy [options] <target> [<files>...]
+
+  Deploys the app.
+
+    -f, --force        Overwrite what exists
+    -p, --port <n>     Port [default: 8080]
+    -t, --tag <t>...   Tags
+    --dry-run          Only show
+"
+"#;
+
+#[test]
+fn command_line_options() {
+    let p = |args: &str| {
+        run(
+            &format!("{USAGE}Cli.parse(usage, args: {args})"),
+            Caps::NONE,
+        )
+    };
+    assert_eq!(
+        p(r#"["prod"]"#),
+        r#"{force: false, port: 8080, tag: [], dry_run: false, target: "prod", files: []}"#
+    );
+    assert_eq!(
+        p(r#"["-fp9000", "prod", "a", "--tag=x", "-t", "y", "--dry-run", "--", "-b"]"#),
+        r#"{force: true, port: 9000, tag: ["x", "y"], dry_run: true, target: "prod", files: ["a", "-b"]}"#
+    );
+    // The script's own arguments by default.
+    assert_eq!(
+        run(
+            &format!("{USAGE}let o = Cli.parse(usage)\n[o.target, o.files]"),
+            Caps::NONE
+        ),
+        r#"["a", ["b c"]]"#
+    );
+}
+
+#[test]
+fn command_line_help_and_errors() {
+    let (out, err, r) = streams(
+        &format!("{USAGE}Cli.parse(usage, args: [\"-h\"])"),
+        Caps::NONE,
+    );
+    assert_eq!(r, "exit 0");
+    assert!(
+        out.starts_with("Usage: deploy [options]") && out.contains("\n  -f, --force"),
+        "{out}"
+    );
+    assert_eq!(err, "");
+    for (args, msg) in [
+        ("[]", "missing <target>"),
+        (
+            r#"["x", "--port", "abc"]"#,
+            "--port expects an integer, got 'abc'",
+        ),
+        (r#"["x", "-z"]"#, "unknown option -z"),
+        (r#"["x", "--port"]"#, "--port expects a value"),
+        (r#"["x", "--force=1"]"#, "--force takes no value"),
+    ] {
+        let (out, err, r) = streams(
+            &format!("{USAGE}Cli.parse(usage, args: {args})"),
+            Caps::NONE,
+        );
+        assert_eq!(r, "exit 2", "{args}");
+        assert_eq!(out, "");
+        assert!(
+            err.starts_with(&format!("deploy: {msg}\nUsage: deploy")),
+            "{err}"
+        );
+    }
+    let r = run(r#"Cli.parse("Usage: x target", args: [])"#, Caps::NONE);
+    assert!(r.contains("an argument is written `<name>`"), "{r}");
+}
+
+#[test]
+fn terminal_styles() {
+    // Not a terminal here: the text as is, until colors are asked for.
+    assert_eq!(
+        run(r#"Term.red("a") + Term.bold("b")"#, Caps::NONE),
+        "\"ab\""
+    );
+    assert_eq!(
+        run(
+            r#"Term.set_color(true)
+let s = Term.red("a")
+[s.len(), Term.strip(s), Term.color()]"#,
+            Caps::NONE
+        ),
+        r#"[10, "a", true]"#
+    );
+    assert_eq!(run("Term.is_tty()", Caps::NONE), "false");
+    assert_eq!(run("Term.width() > 0", Caps::NONE), "true");
+    let r = run(r#"Term.ask("x")"#, Caps::NONE);
+    assert!(r.contains("`Caps::STDIN`"), "{r}");
+}
+
+#[test]
+fn csv_both_ways() {
+    assert_eq!(
+        run(
+            r#"Csv.parse("name,age\nann,3\n\"b, \"\"c\"\"\",4\r\n\nlast\n")"#,
+            Caps::NONE
+        ),
+        r#"[{"name" => "ann", "age" => "3"}, {"name" => "b, \"c\"", "age" => "4"}, {"name" => "last", "age" => nil}]"#
+    );
+    assert_eq!(
+        run(
+            r#"Csv.parse("a;b\n1;2", sep: ";", header: false)"#,
+            Caps::NONE
+        ),
+        r#"[["a", "b"], ["1", "2"]]"#
+    );
+    assert_eq!(
+        run(
+            r#"Csv.write([{a: 1, b: "x,y"}, {a: 2.5, b: nil}])"#,
+            Caps::NONE
+        ),
+        r#""a,b\n1,\"x,y\"\n2.5,\n""#
+    );
+    assert_eq!(
+        run(
+            r#"Csv.write([["a", "say \"hi\""], [true, 3]], sep: "\t")"#,
+            Caps::NONE
+        ),
+        r#""a\t\"say \"\"hi\"\"\"\ntrue\t3\n""#
+    );
+    let text = r#"let rows = [{"k" => "a\nb", "v" => "1"}]
+Csv.parse(Csv.write(rows)) == rows"#;
+    assert_eq!(run(text, Caps::NONE), "true");
+    let r = run(r#"Csv.parse("a\n1,2")"#, Caps::NONE);
+    assert!(r.contains("line 2: 2 fields, the header has 1"), "{r}");
+}
+
+#[test]
+fn encodings_digests_and_ids() {
+    assert_eq!(
+        run(
+            r#"[Base64.encode("héllo"), Base64.decode("aMOpbGxv"), Base64.encode("\u{fb}\u{ff}", url: true)]"#,
+            Caps::NONE
+        ),
+        r#"["aMOpbGxv", "héllo", "w7vDvw"]"#
+    );
+    assert_eq!(
+        run(r#"[Hex.encode("hi"), Hex.decode("6869")]"#, Caps::NONE),
+        r#"["6869", "hi"]"#
+    );
+    let r = run(r#"Hex.decode("ff")"#, Caps::NONE);
+    assert!(r.contains("not UTF-8"), "{r}");
+    assert_eq!(
+        run(
+            r#"[Digest.sha256("abc"), Digest.sha1("abc"), Digest.md5("abc")]"#,
+            Caps::NONE
+        ),
+        r#"["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "a9993e364706816aba3e25717850c26c9cd0d89d", "900150983cd24fb0d6963f7d28e17f72"]"#
+    );
+    assert_eq!(
+        run(
+            r#"let ids = [Uuid.v4(), Uuid.v4()]
+[ids[0].len(), ids[0][14], ids[0] != ids[1], Uuid.v7()[14]]"#,
+            Caps::NONE
+        ),
+        r#"[36, "4", true, "7"]"#
+    );
+}
+
+#[test]
+fn more_files() {
+    let d = temp("more");
+    let src = format!(
+        r##"let d = "{d}"
+Fs.mkdir("#{{d}}/a/b", parents: true)
+Fs.write("#{{d}}/a/b/f.txt", "x")
+Fs.write("#{{d}}/.hidden", "")
+Fs.write("#{{d}}/top", "old")
+Fs.write("#{{d}}/top", "new", atomic: true)
+let s = Fs.stat("#{{d}}/top")
+let t = Fs.temp(".txt")
+let td = Fs.temp(dir: true)
+[Fs.walk(d).map(|p| p.remove_prefix(d)), Fs.walk(d, hidden: true).len(), Fs.read("#{{d}}/top"),
+ s.kind, s.size, Fs.stat("#{{d}}/a").kind, Fs.stat?("#{{d}}/none"), Fs.list(d).len(),
+ t.ends_with(".txt"), Fs.is_file(t), Fs.is_dir(td), Digest.file("#{{d}}/a/b/f.txt", "md5")]"##
+    );
+    assert_eq!(
+        run(&src, Caps::FS),
+        r#"[["/a", "/a/b", "/a/b/f.txt", "/top"], 5, "new", "file", 3, "dir", nil, 2, true, true, true, "9dd4e461268c8034f5c8564e155c67a6"]"#
+    );
+    // The temporary files are gone with the engine.
+    let leftover = std::fs::read_dir(std::env::temp_dir())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().starts_with("bokoni-"))
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".txt"))
+        .count();
+    assert_eq!(leftover, 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn permissions_and_links() {
+    let d = temp("links");
+    let src = format!(
+        r##"let d = "{d}"
+Fs.write("#{{d}}/run.sh", "")
+Fs.chmod("#{{d}}/run.sh", "644")
+Fs.chmod("#{{d}}/run.sh", "u+x,g+x")
+let m = Fs.stat("#{{d}}/run.sh").mode
+Fs.remove?("#{{d}}/link")
+Fs.symlink("run.sh", "#{{d}}/link")
+[m, Fs.is_link("#{{d}}/link"), Fs.read_link("#{{d}}/link"), Fs.stat("#{{d}}/link").kind]"##
+    );
+    assert_eq!(run(&src, Caps::FS), r#"["754", true, "run.sh", "link"]"#);
+    let r = run(&format!(r#"Fs.chmod("{d}/run.sh", "q+x")"#), Caps::FS);
+    assert!(r.contains("invalid mode"), "{r}");
+}
+
+#[test]
+fn dates_read_from_text() {
+    let t = |s: &str| run(s, Caps::NONE);
+    assert_eq!(
+        t(r#"Time.parse("2026-03-29T14:30:05.25+02:00")"#),
+        "1774787405.25"
+    );
+    assert_eq!(t(r#"Time.parse("2026-03-29")"#), "1774742400.0");
+    assert_eq!(t(r#"Time.parse("2026-03-29 14:30Z")"#), "1774794600.0");
+    assert_eq!(
+        t(r#"Time.parse("29/03/2026 14:30", "%d/%m/%Y %H:%M", tz: "+02:00")"#),
+        "1774787400.0"
+    );
+    assert_eq!(t(r#"Time.parse("Mar 5 2026", "%b %d %Y")"#), "1772668800.0");
+    assert_eq!(t(r#"Time.parse("2026-060", "%Y-%j")"#), "1772323200.0");
+    assert_eq!(t(r#"Time.parse("@1700000000", "@%s")"#), "1700000000.0");
+    // Back and forth with `Time.format`.
+    assert_eq!(
+        t(r#"let x = 1774787405.0
+Time.parse(Time.format(x, "%a %d %b %Y %T %z"), "%a %d %b %Y %T %z") == x"#),
+        "true"
+    );
+    assert_eq!(
+        t(r#"[Time.parse?("nope"), Time.parse?("2026-02-30")]"#),
+        "[nil, nil]"
+    );
+    let r = t(r#"Time.parse("2026-02-30")"#);
+    assert!(r.contains("invalid day 30 for 2026-02"), "{r}");
+    let r = t(r#"Time.parse("2026-03-29x")"#);
+    assert!(r.contains("expected `T`"), "{r}");
+}

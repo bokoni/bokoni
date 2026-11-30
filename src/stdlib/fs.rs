@@ -25,7 +25,7 @@ macro_rules! fns {
 fns! {
     "Fs::read" => read, "Fs::read?" => read_opt,
     "Fs::lines" => lines, "Fs::lines?" => lines_opt,
-    "Fs::write" => write, "Fs::append" => append,
+    "Fs::write" => write ["atomic"], "Fs::append" => append,
     "Fs::exists" => exists, "Fs::is_dir" => is_dir, "Fs::is_file" => is_file,
     "Fs::list" => list ["hidden"], "Fs::list?" => list_opt ["hidden"], "Fs::glob" => glob,
     "Fs::copy" => copy ["recursive"], "Fs::move" => move_,
@@ -34,6 +34,11 @@ fns! {
     "Fs::size" => size, "Fs::size?" => size_opt,
     "Fs::modified" => modified, "Fs::modified?" => modified_opt,
     "Fs::temp_dir" => temp_dir,
+    "Fs::walk" => walk_fn ["hidden"],
+    "Fs::stat" => stat, "Fs::stat?" => stat_opt,
+    "Fs::chmod" => chmod,
+    "Fs::is_link" => is_link, "Fs::symlink" => symlink, "Fs::read_link" => read_link,
+    "Fs::temp" => temp ["dir", "keep"],
 }
 
 /// The home directory, for a leading `~`.
@@ -57,7 +62,7 @@ pub(super) fn expand(p: &str) -> PathBuf {
 }
 
 /// An I/O error as a sentence (without "(os error 2)").
-fn io_msg(e: &io::Error) -> String {
+pub(super) fn io_msg(e: &io::Error) -> String {
     let s = e.to_string();
     match s.rfind(" (os error ") {
         Some(i) => s[..i].to_string(),
@@ -110,13 +115,85 @@ fn lines_opt(_: &mut Runtime, a: &mut Args) -> R {
     lines_impl(a, true)
 }
 
-/// `Fs.write(path, text)`: the file replaced (created if needed).
-fn write(_: &mut Runtime, a: &mut Args) -> R {
+/// `Fs.write(path, text)`: the file replaced (created if needed). `atomic: true`:
+/// written beside it, then renamed over it: a reader sees the old file or the new one,
+/// never a part of it (its permissions kept).
+fn write(rt: &mut Runtime, a: &mut Args) -> R {
     a.at_most(2)?;
     let p = a.str(0)?;
     let t = a.str(1)?;
-    let r = std::fs::write(expand(&p), t).map(|_| Value::Nil);
-    done(a, &p, r, false)
+    let atomic = a.named_bool(rt, "atomic")?;
+    let path = expand(&p);
+    let r = if atomic {
+        write_atomic(&path, t.as_bytes())
+    } else {
+        std::fs::write(&path, t)
+    };
+    done(a, &p, r.map(|_| Value::Nil), false)
+}
+
+fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a file name"))?;
+    let (tmp, f) = fresh(
+        &dir,
+        &format!(".{}.", name.to_string_lossy()),
+        ".tmp",
+        false,
+    )?;
+    let mut f = f.expect("a file");
+    let r = (|| {
+        io::Write::write_all(&mut f, data)?;
+        if let Ok(m) = std::fs::metadata(path) {
+            f.set_permissions(m.permissions())?;
+        }
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// A new file (or directory) in `dir`, named `{prefix}{random}{suffix}`.
+fn fresh(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+    is_dir: bool,
+) -> io::Result<(PathBuf, Option<std::fs::File>)> {
+    use std::hash::BuildHasher;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..100 {
+        let r = std::hash::RandomState::new().hash_one(N.fetch_add(1, Ordering::Relaxed));
+        let p = dir.join(format!("{prefix}{:012x}{suffix}", r & 0xffff_ffff_ffff));
+        let made = if is_dir {
+            std::fs::create_dir(&p).map(|_| None)
+        } else {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&p)
+                .map(Some)
+        };
+        match made {
+            Ok(f) => return Ok((p, f)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free temporary name",
+    ))
 }
 
 /// `Fs.append(path, text)`: added at the end (created if needed).
@@ -488,4 +565,242 @@ fn modified_opt(_: &mut Runtime, a: &mut Args) -> R {
 fn temp_dir(_: &mut Runtime, a: &mut Args) -> R {
     a.at_most(0)?;
     Ok(Value::str(&std::env::temp_dir().to_string_lossy()))
+}
+
+/// `Fs.walk(dir = ".")`: every path below it (files and directories), a directory before
+/// what it holds, sorted by name; not through links to directories. Without `hidden:
+/// true`, not those starting with `.` (nor what they hold).
+fn walk_fn(rt: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(1)?;
+    let p = a.opt_str(0)?;
+    let hidden = a.named_bool(rt, "hidden")?;
+    let root = expand(p.as_deref().unwrap_or("."));
+    let prefix = match &p {
+        Some(p) => format!("{}/", p.trim_end_matches('/')),
+        None => String::new(),
+    };
+    fn go(dir: &Path, shown: &str, hidden: bool, out: &mut Vec<String>) -> io::Result<()> {
+        let mut entries: Vec<(String, bool)> = std::fs::read_dir(dir)?
+            .filter_map(Result::ok)
+            .map(|e| {
+                let d = e.file_type().is_ok_and(|t| t.is_dir());
+                (e.file_name().to_string_lossy().into_owned(), d)
+            })
+            .filter(|(n, _)| hidden || !n.starts_with('.'))
+            .collect();
+        entries.sort();
+        for (name, is_dir) in entries {
+            let s = format!("{shown}{name}");
+            out.push(s.clone());
+            if is_dir {
+                // (A directory that cannot be read: its entries are left out.)
+                let _ = go(&dir.join(&name), &format!("{s}/"), hidden, out);
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    let r = go(&root, &prefix, hidden, &mut out).map(|_| super::strs(out));
+    done(a, p.as_deref().unwrap_or("."), r, false)
+}
+
+/// The permission bits as octal digits (`"755"`).
+#[cfg(unix)]
+fn mode_of(m: &std::fs::Metadata) -> Value {
+    use std::os::unix::fs::PermissionsExt;
+    Value::str(&format!("{:03o}", m.permissions().mode() & 0o7777))
+}
+
+#[cfg(not(unix))]
+fn mode_of(_: &std::fs::Metadata) -> Value {
+    Value::Nil
+}
+
+fn stat_impl(rt: &mut Runtime, a: &mut Args, opt: bool) -> R {
+    a.at_most(1)?;
+    let p = a.str(0)?;
+    let m = match std::fs::symlink_metadata(expand(&p)) {
+        Ok(m) => m,
+        Err(_) if opt => return Ok(Value::Nil),
+        Err(e) => return Err(a.err(format!("{p}: {}", io_msg(&e)))),
+    };
+    let t = m.file_type();
+    let kind = if t.is_symlink() {
+        "link"
+    } else if t.is_dir() {
+        "dir"
+    } else if t.is_file() {
+        "file"
+    } else {
+        "other"
+    };
+    let modified = modified_of(&m).unwrap_or(Value::Nil);
+    Ok(super::record(
+        rt,
+        vec![
+            ("kind", Value::str(kind)),
+            ("size", Value::Int(m.len() as i64)),
+            ("modified", modified),
+            ("mode", mode_of(&m)),
+            ("readonly", Value::Bool(m.permissions().readonly())),
+        ],
+    ))
+}
+
+/// `Fs.stat(path)`: `{kind, size, modified, mode, readonly}`; kind `"file"`, `"dir"`,
+/// `"link"` (the link itself, not what it points to) or `"other"`; mode the permissions
+/// in octal (`"644"`, `nil` outside Unix).
+fn stat(rt: &mut Runtime, a: &mut Args) -> R {
+    stat_impl(rt, a, false)
+}
+
+fn stat_opt(rt: &mut Runtime, a: &mut Args) -> R {
+    stat_impl(rt, a, true)
+}
+
+/// The mode `spec` gives a file of mode `old`: octal (`"755"`) or symbolic (`"+x"`,
+/// `"u+x,go-w"`, `"a=r"`).
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(super) fn new_mode(spec: &str, old: u32, is_dir: bool) -> Result<u32, String> {
+    if !spec.is_empty() && spec.bytes().all(|b| (b'0'..=b'7').contains(&b)) {
+        return u32::from_str_radix(spec, 8)
+            .ok()
+            .filter(|m| *m <= 0o7777)
+            .ok_or_else(|| format!("invalid mode {spec:?}"));
+    }
+    let mut mode = old;
+    for clause in spec.split(',') {
+        let ops = clause
+            .find(['+', '-', '='])
+            .ok_or_else(|| format!("invalid mode {spec:?}"))?;
+        let (who, rest) = clause.split_at(ops);
+        let mut mask = 0;
+        for c in who.chars() {
+            mask |= match c {
+                'u' => 0o700,
+                'g' => 0o070,
+                'o' => 0o007,
+                'a' => 0o777,
+                _ => return Err(format!("invalid mode {spec:?}")),
+            };
+        }
+        if mask == 0 {
+            mask = 0o777;
+        }
+        let mut chars = rest.chars().peekable();
+        while let Some(op) = chars.next() {
+            let mut bits = 0;
+            while let Some(&c) = chars.peek() {
+                bits |= match c {
+                    'r' => 0o444,
+                    'w' => 0o222,
+                    'x' => 0o111,
+                    // Execute only for directories and what is already executable.
+                    'X' if is_dir || old & 0o111 != 0 => 0o111,
+                    'X' => 0,
+                    '+' | '-' | '=' => break,
+                    _ => return Err(format!("invalid mode {spec:?}")),
+                };
+                chars.next();
+            }
+            match op {
+                '+' => mode |= bits & mask,
+                '-' => mode &= !(bits & mask),
+                _ => mode = (mode & !mask) | (bits & mask),
+            }
+        }
+    }
+    Ok(mode)
+}
+
+/// `Fs.chmod(path, "755")`, `"+x"`, `"u+x,go-w"`: its permissions (Unix).
+fn chmod(_: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(2)?;
+    let p = a.str(0)?;
+    let spec = a.str(1)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = expand(&p);
+        let m = std::fs::metadata(&path).map_err(|e| a.err(format!("{p}: {}", io_msg(&e))))?;
+        let old = m.permissions().mode() & 0o7777;
+        let mode = new_mode(&spec, old, m.is_dir()).map_err(|e| a.err(e))?;
+        let r = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode));
+        done(a, &p, r.map(|_| Value::Nil), false)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (p, spec);
+        Err(a.err("only on Unix"))
+    }
+}
+
+fn is_link(_: &mut Runtime, a: &mut Args) -> R {
+    test_path(a, Path::is_symlink)
+}
+
+/// `Fs.symlink(target, link)`: `link` made, pointing to `target` (as `ln -s`).
+fn symlink(_: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(2)?;
+    let (t, l) = (a.str(0)?, a.str(1)?);
+    #[cfg(unix)]
+    let r = std::os::unix::fs::symlink(expand(&t), expand(&l));
+    #[cfg(windows)]
+    let r = if expand(&t).is_dir() {
+        std::os::windows::fs::symlink_dir(expand(&t), expand(&l))
+    } else {
+        std::os::windows::fs::symlink_file(expand(&t), expand(&l))
+    };
+    #[cfg(not(any(unix, windows)))]
+    let r: io::Result<()> = {
+        let _ = t;
+        Err(io::Error::from(io::ErrorKind::Unsupported))
+    };
+    done(a, &l, r.map(|_| Value::Nil), false)
+}
+
+/// `Fs.read_link(link)`: where it points.
+fn read_link(_: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(1)?;
+    let p = a.str(0)?;
+    let r = std::fs::read_link(expand(&p)).map(|t| Value::str(&t.to_string_lossy()));
+    done(a, &p, r, false)
+}
+
+/// `Fs.temp(".txt")`: a new empty file in the temporary directory (`dir: true`: a
+/// directory), removed at the end of the script unless `keep: true`. Returns its path.
+fn temp(rt: &mut Runtime, a: &mut Args) -> R {
+    a.at_most(1)?;
+    let suffix = a.opt_str(0)?.unwrap_or_default();
+    if suffix.contains(['/', '\\']) {
+        return Err(a.err(format!("the suffix {suffix:?} contains a separator")));
+    }
+    let is_dir = a.named_bool(rt, "dir")?;
+    let keep = a.named_bool(rt, "keep")?;
+    let dir = std::env::temp_dir();
+    let (p, _) = fresh(&dir, "bokoni-", &suffix, is_dir)
+        .map_err(|e| a.err(format!("{}: {}", dir.display(), io_msg(&e))))?;
+    if !keep {
+        rt.temps.0.push(p.clone());
+    }
+    Ok(Value::str(&p.to_string_lossy()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn modes() {
+        let m = |s: &str, old: u32| super::new_mode(s, old, false).unwrap();
+        assert_eq!(m("755", 0), 0o755);
+        assert_eq!(m("0644", 0), 0o644);
+        assert_eq!(m("+x", 0o644), 0o755);
+        assert_eq!(m("u+x,go-w", 0o666), 0o744);
+        assert_eq!(m("a=r", 0o755), 0o444);
+        assert_eq!(m("o=", 0o777), 0o770);
+        assert_eq!(m("u+rw-x", 0o100), 0o600);
+        assert_eq!(m("+X", 0o644), 0o644);
+        assert_eq!(super::new_mode("+X", 0o644, true).unwrap(), 0o755);
+        assert!(super::new_mode("z+x", 0, false).is_err());
+        assert!(super::new_mode("8", 0, false).is_err());
+    }
 }

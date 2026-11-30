@@ -1020,14 +1020,26 @@ Fs.copy("a.txt", "backup/")                   # into a directory, as cp; returns
 Fs.copy("assets", "dist/assets", recursive: true)
 Fs.move("draft.md", "posts/")                 # mv
 Fs.remove("tmp", recursive: true)             # rm -r
-Fs.temp_dir()
+Fs.temp_dir()                                 # the system's temporary directory
+
+Fs.write("config.json", text, atomic: true)   # beside it, then renamed: never half-written
+Fs.walk("src")                                # every path below, a directory before its content
+Fs.stat("a.bin")                              # {kind, size, modified, mode, readonly}
+Fs.chmod("run.sh", "+x")                      # also "755", "u+x,go-w", "a=r" (Unix)
+Fs.symlink("v2.1", "current")                 # ln -s; also Fs.is_link, Fs.read_link
+let tmp = Fs.temp(".json")                    # a new empty file, removed at the end of the script
+let work = Fs.temp(dir: true, keep: true)     # a directory, kept
 ```
 
 - An operation that fails raises an error naming the path
   (`` `Fs.read`: hosts.txt: No such file or directory ``); its `?` variant returns `nil`
-  instead: `Fs.read?`, `Fs.lines?`, `Fs.list?`, `Fs.size?`, `Fs.modified?`, `Fs.remove?`
-  (`rm -f`). A wrong argument is still an error.
-- A glob does not match the names that start with `.`, unless its pattern does.
+  instead: `Fs.read?`, `Fs.lines?`, `Fs.list?`, `Fs.size?`, `Fs.modified?`, `Fs.stat?`,
+  `Fs.remove?` (`rm -f`). A wrong argument is still an error.
+- A glob does not match the names that start with `.`, unless its pattern does; nor
+  does `Fs.walk` go into them, unless `hidden: true`. It does not follow links to
+  directories.
+- `Fs.stat` describes a link itself (`kind: "link"`), not what it points to; `mode` is
+  the permissions in octal (`"644"`), `nil` outside Unix.
 
 ### `Path`: paths as text
 
@@ -1171,6 +1183,92 @@ Json.write(config, pretty: true)                  # indented by two spaces
   tuples as arrays, a variant as its value (an enum with values) or its name; a
   function, a non-finite float, or a structure that contains itself is an error.
 
+### `Cli`: options and arguments
+
+The usage text is the specification and the `--help`:
+
+```ruby
+let o = Cli.parse("
+  Usage: deploy [options] <target> [<files>...]
+
+  Deploys the app.
+
+    -f, --force        Overwrite what exists
+    -p, --port <n>     Port [default: 8080]
+    -t, --tag <t>...   Tags (repeatable)
+    --dry-run          Only show what would be done
+")
+o.force       # false
+o.port        # 8080: an int, as its default
+o.tag         # [] (--tag a -t b: ["a", "b"])
+o.dry_run     # "-" becomes "_"
+o.target      # "prod"
+o.files       # ["a.txt", "b.txt"]
+```
+
+- The `Usage:` line gives the arguments: `<name>` required, `[<name>]` optional,
+  `<name>...` / `[<name>...]` the rest (a list). The lines that start with `-` give the
+  options: a flag (`bool`), or one that takes a value (`<n>`, `=<n>` or a word after
+  it); `...` makes it repeatable (a list). Its value is an `int` or a `float` when its
+  `[default: …]` is one, a `str` otherwise; `nil` without a default.
+- Read as usual: `-fp 9000`, `-p9000`, `--port=9000`, `--` (what follows is arguments).
+- `-h` / `--help` (unless defined) prints the text and ends the script. A wrong
+  argument prints `deploy: unknown option -x`, the usage line, and ends it with
+  code 2.
+- `args:` reads that list instead of `Sys.args()`.
+
+### `Term`: the terminal
+
+```ruby
+print(Term.red("error:"), "disk full")      # also green yellow blue magenta cyan gray,
+print(Term.bold(Term.green("ok")))          # bold dim italic underline
+Term.strip(s)                               # without its colors
+Term.is_tty()                               # the output is a terminal ("stderr", "stdin")
+Term.width()                                # columns (80 if unknown)
+
+let name = Term.ask("Name", default: "me")              # (Caps::STDIN)
+let sure = Term.confirm("Delete #{n} files?", default: false)   # y, yes, n, no
+let env = Term.choose("Environment", ["dev", "prod"])   # by number or by name
+```
+
+- Colors are on when the output is a terminal and `NO_COLOR` is not set (`FORCE_COLOR`
+  turns them on anyway); otherwise the text comes back as is. `Term.set_color(true)`,
+  `false`, or `nil` (decided again) instead; `Term.color()` tells.
+- The questions are written on the error output, so that the output can be piped. At
+  the end of the input, the default (`nil`, or `false` for `confirm`, without one).
+
+### `Csv`
+
+```ruby
+let rows = Csv.parse(Fs.read("people.csv"))   # [{"name" => "Ann", "age" => "31"}, …]
+Csv.parse(text, header: false)                # [["name", "age"], ["Ann", "31"], …]
+Csv.parse(text, sep: ";")                     # also "\t"
+Csv.write([{name: "Ann", age: 31}])           # "name,age\nAnn,31\n"
+Csv.write([["a", "b,c"]], header: false)      # lists: no header; "a,\"b,c\"\n"
+```
+
+- RFC 4180: quoted fields (`""` within them, line breaks), `\n` or `\r\n` between rows;
+  blank lines skipped. Fields are read as `str`.
+- A row shorter than the header gives `nil` for what it lacks; a longer one is an error.
+- Written: hashes or records (a header first, from the first row's keys) or lists;
+  fields `str`, numbers, bools, `nil` (empty).
+
+### `Base64`, `Hex`, `Digest`, `Uuid`
+
+```ruby
+Base64.encode("user:pass")                 # "dXNlcjpwYXNz" (url: true: - _ and no =)
+Base64.decode(s)                           # either alphabet, = optional
+Hex.encode("hi")                           # "6869"; Hex.decode("6869")
+Digest.sha256("abc")                       # hex; also sha1, md5
+Digest.file("release.tar.gz")              # as sha256sum (Caps::FS); "sha1", "md5"
+Uuid.v4()                                  # random
+Uuid.v7()                                  # starts with the time: sorts by creation
+```
+
+- What is decoded must be UTF-8 text (strings are text).
+- SHA-1 and MD5 are there to compare with existing sums, not for security; nor are
+  the ids secrets (they are unpredictable enough to be unique).
+
 ### `Time` and `Math`
 
 ```ruby
@@ -1184,6 +1282,9 @@ Time.format(t0, "%T %z", tz: "America/New_York")
 Time.parts(t0, tz: "Asia/Tokyo")            # {year, month, day, hour, minute, second, weekday, offset, zone}
 Time.make(2026, 3, 29, 14, 30, tz: "Europe/Zurich")   # the instant of a date (hour, minute, second: 0)
 Time.zone()                                 # the local zone: "Europe/Zurich"
+Time.parse("2026-03-29T14:30:00+02:00")     # ISO 8601: the instant; also "2026-03-29", "… 14:30Z"
+Time.parse("29/03/2026 14:30", "%d/%m/%Y %H:%M", tz: "local")   # the directives above, %Z excepted
+Time.parse?(text)                           # nil if it cannot be read
 
 Math::PI                                    # also Math::E
 Math.sqrt(2)                                # also 2.sqrt(); sin cos tan asin acos atan atan2
@@ -1198,6 +1299,9 @@ Math.seed(42)                               # the same numbers each time
   otherwise `/etc/localtime`), or a name of the system's database (`"Europe/Zurich"`,
   read from `/usr/share/zoneinfo`; `Caps::ENV`). Past dates follow the database's
   changes, future ones its rule.
+- `Time.parse` takes a time without an offset in `tz:` (UTC by default); a space of the
+  format matches any spaces; `%b` and `%a` read whole names or their first three letters,
+  in any case.
 - `Time.make` of a time the clocks skip (02:30 when they go forward) takes it as if
   they had not changed yet; of a time they go through twice, the first.
 
