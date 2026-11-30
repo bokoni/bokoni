@@ -1,12 +1,12 @@
 # How a script runs
 
-Three ways to turn a `.bk` file into work done by the processor. The third is for Bokoni
+Three ways to turn a `.bk` file into work done by the processor. The third is for Mentue
 itself running in WebAssembly (the browser playground), where the second cannot.
 
 | | Path | Who produces the machine code |
 |---|---|---|
 | **1. Interpreter** | `.bk` → IR → run instruction by instruction by the interpreter | nobody, for the script: only the interpreter (Rust) is compiled |
-| **2. Cranelift JIT** | `.bk` → IR → Cranelift → machine code | Bokoni itself, in its own process |
+| **2. Cranelift JIT** | `.bk` → IR → Cranelift → machine code | Mentue itself, in its own process |
 | **3. WebAssembly backend** | `.bk` → IR → Cranelift's IR → `.wasm` bytes (`wasm-encoder`) → instantiated by the host | the host: the browser's engine (V8, SpiderMonkey) or wasmtime |
 
 ## 1. Interpreter
@@ -19,7 +19,7 @@ natively, 27 ms in Chrome.
 
 ## 2. Cranelift JIT (`jit` feature, on by default)
 
-Bokoni writes machine code into memory and jumps to it. Two tiers:
+Mentue writes machine code into memory and jumps to it. Two tiers:
 
 - **Typed code**: a function whose parameters and return are annotated (`int`, `float`,
   `bool`, a `type`, a list of them…) is compiled on its first call into straight native
@@ -46,7 +46,7 @@ point.
 **Not possible inside WebAssembly** (a browser, a wasm module of a host such as
 wasmtime): a module's code is fixed when it is instantiated; it cannot make memory
 executable nor jump into bytes it has just written. Built without the JIT
-(`--no-default-features`), Bokoni runs there with the interpreter, and with the
+(`--no-default-features`), Mentue runs there with the interpreter, and with the
 WebAssembly backend if its host compiles modules for it (section 3).
 
 ## 3. WebAssembly backend (`wasm-jit` feature)
@@ -61,11 +61,11 @@ module to the host, which compiles it to machine code and links it to the progra
 memory and function table. Rust calls the code through a function pointer, which in
 WebAssembly is an index in that table.
 
-- The embedder gives a compiler (`bokoni::wasm_jit::set_compiler`): a function that
+- The embedder gives a compiler (`mentue::wasm_jit::set_compiler`): a function that
   instantiates a module's bytes against the program's memory (`env.memory`) and function
   table (`env.table`), appends its exports `f0`, `f1`… to the table and returns the index
   of the first one. The playground's is `bk_compile` in
-  [`playground/web/src/bokoni.ts`](../playground/web/src/bokoni.ts); the crate is built
+  [`playground/web/src/mentue.ts`](../playground/web/src/mentue.ts); the crate is built
   with `-C link-arg=--export-table -C link-arg=--growable-table`. Without a compiler (or
   outside WebAssembly), everything is interpreted.
 - In a wasmtime host ([`hosts/wasmtime`](../hosts/wasmtime/README.md)), the same import:
@@ -94,7 +94,7 @@ The translation:
   (N. Ramsey, "Beyond Relooper", 2022): a `loop` for each loop header, a `block` before
   each block reached by several forward edges, the others written inline where they are
   branched to, along the dominator tree, in reverse postorder. A graph that is not
-  reducible (none from Bokoni's code) gets a loop over a `br_table` instead.
+  reducible (none from Mentue's code) gets a loop over a `br_table` instead.
 - Cold code, marked so by the JIT (`set_cold_block`: a resumption in the interpreter,
   a call that failed, the error exit) and the blocks only it leads to, when every path
   from it returns: written as a function of its own, given the values it reads and the
@@ -141,7 +141,7 @@ the answers compared (value, errors, positions, call stack, what it printed):
   playground, and random programs of typed functions, annotations left out at times
   ([`generate.ts`](../playground/web/test/generate.ts); 400 in CI, `BK_GEN=10000 bun
   test` for more);
-- `corpus.test.ts`: every Bokoni program of the Rust tests (the string literals of
+- `corpus.test.ts`: every Mentue program of the Rust tests (the string literals of
   `tests/*.rs`) and of [`syntax.md`](syntax.md), nearly 900, also with the dispatch loop
   instead of structured control flow; none left untranslated.
 

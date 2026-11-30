@@ -1,11 +1,11 @@
 //! Reference cycles: freed when nothing else refers to them, kept otherwise.
 
-use bokoni::Engine;
+use mentue::Engine;
 
 /// Containers still alive after a collection.
 fn alive_after(e: &mut Engine) -> usize {
     e.collect_cycles();
-    bokoni::gc::tracked()
+    mentue::gc::tracked()
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn collected_during_a_long_script() {
     e.set_output(|_| {});
     e.eval("def pair(): int\n  let xs = []\n  let ys = [xs]\n  xs << ys\n  1\nend\nlet t = 0\nfor i in 0...300000\n  t += pair()\nend")
         .unwrap();
-    assert!(bokoni::gc::tracked() < 250_000, "{}", bokoni::gc::tracked());
+    assert!(mentue::gc::tracked() < 250_000, "{}", mentue::gc::tracked());
 }
 
 #[test]
@@ -141,7 +141,7 @@ end",
 
 #[test]
 fn cycles_built_by_the_host() {
-    use bokoni::Value;
+    use mentue::Value;
     use std::cell::RefCell;
     use std::rc::{Rc, Weak};
     let mut e = Engine::new();

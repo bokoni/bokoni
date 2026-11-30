@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release --example bench_interp`
 
-use bokoni::Engine;
+use mentue::Engine;
 use std::time::Instant;
 
 const PROGRAMS: &[(&str, &str)] = &[

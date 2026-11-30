@@ -1,6 +1,6 @@
 //! Static checking: errors reported before execution, and no false positives.
 
-use bokoni::Engine;
+use mentue::Engine;
 
 /// Static error messages (the program is not run if there are any).
 fn errors(src: &str) -> Vec<String> {

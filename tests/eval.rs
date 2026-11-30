@@ -1,4 +1,4 @@
-use bokoni::{Engine, ErrorKind, Value};
+use mentue::{Engine, ErrorKind, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -709,7 +709,7 @@ fn float_display() {
         let v = e.eval(src).unwrap();
         let shown = e.inspect(&v);
         let again = e.eval(&shown).unwrap();
-        let (bokoni::Value::Float(a), bokoni::Value::Float(b)) = (&v, &again) else {
+        let (mentue::Value::Float(a), mentue::Value::Float(b)) = (&v, &again) else {
             panic!("{src} → {shown}")
         };
         assert_eq!(a.to_bits(), b.to_bits(), "{src} → {shown}");

@@ -1,11 +1,11 @@
-//! Bokoni compiled to WebAssembly (the playground's module, `playground/wasm`), run by
+//! Mentue compiled to WebAssembly (the playground's module, `playground/wasm`), run by
 //! wasmtime: what a native host such as the platform's kernel would do to run scripts in a
 //! sandbox. The script's code and its functions compiled to WebAssembly
-//! (`bokoni::wasm_jit`) run in one store, under its fuel and memory limits; the host
+//! (`mentue::wasm_jit`) run in one store, under its fuel and memory limits; the host
 //! offers nothing else (no clock, no files, no network).
 //!
 //! The module imports `env.bk_output` (what the script prints) and `env.bk_compile`: a
-//! module written by Bokoni, instantiated here against the module's own memory and
+//! module written by Mentue, instantiated here against the module's own memory and
 //! function table, its exports appended to the table (`compile`). Components do not
 //! share memory, so this links core modules.
 //!
@@ -60,7 +60,7 @@ pub struct Run {
     pub modules: u32,
 }
 
-/// The compiled Bokoni module, ready to run scripts.
+/// The compiled Mentue module, ready to run scripts.
 pub struct Host {
     engine: Engine,
     module: Module,
@@ -73,7 +73,7 @@ struct State {
 }
 
 impl Host {
-    /// `wasm`: the playground's module (`bokoni_playground.wasm`). Its compilation takes
+    /// `wasm`: the playground's module (`mentue_playground.wasm`). Its compilation takes
     /// a while (a few tenths of a second), once.
     pub fn new(wasm: &[u8], stack: usize) -> Result<Host> {
         let mut config = Config::new();

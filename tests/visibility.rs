@@ -3,7 +3,7 @@
 //! Every program runs in each execution mode (interpreter, JIT, JIT from the first
 //! call): the output and the result must be the same.
 
-use bokoni::{Engine, Visibility};
+use mentue::{Engine, Visibility};
 use std::cell::RefCell;
 use std::rc::Rc;
 

@@ -1,4 +1,4 @@
-//! Bokoni in the browser (interpreter only: native code cannot be generated inside
+//! Mentue in the browser (interpreter only: native code cannot be generated inside
 //! WebAssembly).
 //!
 //! A minimal interface for JavaScript, without `wasm-bindgen`: the source is written
@@ -6,7 +6,7 @@
 //! a JSON object, is read at `result_ptr()` for `result_len()` bytes. What the script
 //! prints goes to the imported `env.bk_output` as it happens.
 //!
-//! Typed functions are compiled to WebAssembly (`bokoni::wasm_jit`): the imported
+//! Typed functions are compiled to WebAssembly (`mentue::wasm_jit`): the imported
 //! `env.bk_compile` instantiates each module and appends its functions to this module's
 //! table.
 //!
@@ -17,7 +17,7 @@
 //! ```
 //! Columns count UTF-16 units (as JavaScript strings do), from 1.
 
-use bokoni::{Engine, Error, ErrorKind};
+use mentue::{Engine, Error, ErrorKind};
 use std::cell::{Cell, RefCell};
 use std::fmt::Write;
 
@@ -147,14 +147,14 @@ unsafe fn source<'a>(ptr: *const u8, len: usize) -> &'a str {
 }
 
 fn engine() -> Engine {
-    bokoni::wasm_jit::set_compiler(Some(compile));
+    mentue::wasm_jit::set_compiler(Some(compile));
     let mut e = Engine::new();
     e.set_max_call_depth(MAX_CALL_DEPTH);
     let jit = JIT.with(Cell::get);
     e.set_jit(jit != 0);
     e.set_jit_eager(jit >= 2);
     e.set_jit_threshold(JIT_THRESHOLD.with(Cell::get));
-    bokoni::wasm_jit::set_structured(jit != 3);
+    mentue::wasm_jit::set_structured(jit != 3);
     e
 }
 
@@ -184,25 +184,25 @@ pub extern "C" fn set_jit_threshold(calls: u32) {
 /// Number of typed functions compiled so far.
 #[unsafe(no_mangle)]
 pub extern "C" fn jit_compiled() -> u32 {
-    bokoni::wasm_jit::compiled_functions()
+    mentue::wasm_jit::compiled_functions()
 }
 
 /// Number of functions compiled to baseline code so far.
 #[unsafe(no_mangle)]
 pub extern "C" fn jit_baseline() -> u32 {
-    bokoni::wasm_jit::baseline_functions()
+    mentue::wasm_jit::baseline_functions()
 }
 
 /// Number of functions that could not be translated to WebAssembly so far.
 #[unsafe(no_mangle)]
 pub extern "C" fn jit_untranslated() -> u32 {
-    bokoni::wasm_jit::untranslated_functions()
+    mentue::wasm_jit::untranslated_functions()
 }
 
 /// Number of functions compiled without structured control flow so far.
 #[unsafe(no_mangle)]
 pub extern "C" fn jit_dispatched() -> u32 {
-    bokoni::wasm_jit::dispatched_functions()
+    mentue::wasm_jit::dispatched_functions()
 }
 
 /// Writes the JSON answer into `RESULT`.

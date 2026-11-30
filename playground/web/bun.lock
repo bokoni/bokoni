@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "bokoni-playground",
+      "name": "mentue-playground",
       "devDependencies": {
         "@types/bun": "latest",
         "monaco-editor": "^0.57.0",

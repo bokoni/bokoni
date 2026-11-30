@@ -1,7 +1,7 @@
 //! Embedding API for Rust.
 //!
 //! ```
-//! use bokoni::Engine;
+//! use mentue::Engine;
 //!
 //! let mut engine = Engine::new();
 //!
@@ -99,7 +99,7 @@ impl Engine {
     /// paths), and returns the file. Without a loader, `require` is an error.
     ///
     /// ```
-    /// use bokoni::{Engine, Source};
+    /// use mentue::{Engine, Source};
     ///
     /// let mut engine = Engine::new();
     /// engine.set_loader(|name, _from| match name {

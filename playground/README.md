@@ -1,14 +1,14 @@
-# Bokoni playground
+# Mentue playground
 
-Write and run Bokoni in the browser: a [Monaco](https://github.com/microsoft/monaco-editor)
+Write and run Mentue in the browser: a [Monaco](https://github.com/microsoft/monaco-editor)
 editor, the interpreter compiled to WebAssembly, run in a worker:
 **https://bokoni.github.io/bokoni/** (published by `.github/workflows/playground.yml` on
 every push to `main` that touches it).
 
-- `wasm/`: a small Rust crate around `bokoni`, without the Cranelift JIT (native code
+- `wasm/`: a small Rust crate around `mentue`, without the Cranelift JIT (native code
   cannot be generated inside WebAssembly) but with `wasm-jit`: the same JIT builds its
   code and translates it into WebAssembly modules, which the page instantiates (`bk_compile` in
-  `web/src/bokoni.ts`; [docs/execution.md](../docs/execution.md)). It exports `run`
+  `web/src/mentue.ts`; [docs/execution.md](../docs/execution.md)). It exports `run`
   (runs a script) and `check` (static checks only), each answering in JSON; what the
   script prints goes to an imported function as it happens. No `wasm-bindgen`.
 - `jit-spike/`: the first check of that mechanism (phase 0), kept as the smallest
@@ -32,7 +32,7 @@ Needs the `wasm32-unknown-unknown` Rust target (`rustup target add wasm32-unknow
 
 ## What it does
 
-- Bokoni highlighting, indentation of `… end` blocks, snippets (`def`, `class`, `case`…).
+- Mentue highlighting, indentation of `… end` blocks, snippets (`def`, `class`, `case`…).
 - Static errors underlined as one types (a second worker runs the checks).
 - **Run** (Ctrl+Enter): printed text as it comes, the program's value, errors with
   their excerpt (a click shows the place in the editor). **Stop**, and a 10 s limit: a
@@ -48,7 +48,7 @@ Needs the `wasm32-unknown-unknown` Rust target (`rustup target add wasm32-unknow
   gains nothing.
 - 400 nested calls at most (`MAX_CALL_DEPTH` in `wasm/src/lib.rs`): each one takes room
   on the browser's own stack, which cannot grow (about 1 MB in a Chrome worker, where
-  about 680 fit). Deeper, a Bokoni error; a crash beyond (through other built-ins) is
+  about 680 fit). Deeper, a Mentue error; a crash beyond (through other built-ins) is
   caught and reported.
 - No `require` (no files).
 

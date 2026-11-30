@@ -3,7 +3,7 @@
 //!
 //! ```
 //! # #[cfg(feature = "serde")] {
-//! let mut engine = bokoni::Engine::new();
+//! let mut engine = mentue::Engine::new();
 //! let v = engine.eval("{name: \"a\", tags: [1, 2]}").unwrap();
 //! let json = serde_json::to_string(&engine.serializable(&v)).unwrap();
 //! assert_eq!(json, r#"{"name":"a","tags":[1,2]}"#);

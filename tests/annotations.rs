@@ -1,6 +1,6 @@
 //! Annotations: declaration, application, checking, reading from Rust.
 
-use bokoni::{DeclKind, Engine, Value};
+use mentue::{DeclKind, Engine, Value};
 
 const SPEC: &str = r##"
 annotation Validate

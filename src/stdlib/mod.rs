@@ -43,7 +43,7 @@ impl Caps {
     pub const FS: Caps = Caps(4);
     /// Running programs.
     pub const PROC: Caps = Caps(8);
-    /// Everything (the `bokoni` command).
+    /// Everything (the `mentue` command).
     pub const ALL: Caps = Caps(15);
 
     pub fn contains(self, o: Caps) -> bool {

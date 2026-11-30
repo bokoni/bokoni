@@ -1,4 +1,4 @@
-# Bokoni
+# Mentue
 
 A scripting language embedded in Rust: Ruby-like syntax, gradual typing (optional
 annotations), with a Cranelift JIT for typed code as the end goal.
@@ -76,7 +76,7 @@ end
 ## Using it from Rust
 
 ```rust
-use bokoni::Engine;
+use mentue::Engine;
 
 let mut engine = Engine::new();
 engine.register_fn("double", |x: i64| x * 2);
@@ -130,7 +130,7 @@ that contains itself is an error.
 
 **Try it: https://bokoni.github.io/bokoni/**
 
-[`playground/`](playground/README.md): Bokoni in the browser (the interpreter compiled to
+[`playground/`](playground/README.md): Mentue in the browser (the interpreter compiled to
 WebAssembly, its functions compiled to WebAssembly as it runs, a Monaco editor,
 errors as one types). `cd playground/web && bun install &&
 bun run dev`.
@@ -151,7 +151,7 @@ cargo run -- --no-jit script.bk   # without native compilation
 - [docs/syntax.md](docs/syntax.md) — the syntax (specification)
 - [docs/execution.md](docs/execution.md) — how a script runs: interpreter, Cranelift JIT,
   WebAssembly backend
-- [hosts/wasmtime](hosts/wasmtime/README.md) — Bokoni compiled to WebAssembly in a native
+- [hosts/wasmtime](hosts/wasmtime/README.md) — Mentue compiled to WebAssembly in a native
   host's sandbox (fuel, memory limit)
 - [docs/roadmap.md](docs/roadmap.md) — roadmap to the JIT, progress, performance
 

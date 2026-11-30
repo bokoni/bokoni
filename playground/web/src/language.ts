@@ -1,9 +1,9 @@
-// The Bokoni language for Monaco: highlighting (Monarch), brackets, indentation,
+// The Mentue language for Monaco: highlighting (Monarch), brackets, indentation,
 // completion of keywords and snippets.
 
 import type * as Monaco from "monaco-editor/editor";
 
-export const LANGUAGE = "bokoni";
+export const LANGUAGE = "mentue";
 
 // The lexer's reserved words (`src/lexer.rs`).
 const keywords = [
@@ -121,8 +121,8 @@ const snippets: [label: string, body: string, doc: string][] = [
   ["begin", "begin\n\t$0\nrescue e: Error\n\te.message\nend", "begin … rescue"],
 ];
 
-export function registerBokoni(monaco: typeof Monaco) {
-  monaco.languages.register({ id: LANGUAGE, extensions: [".bk"], aliases: ["Bokoni"] });
+export function registerMentue(monaco: typeof Monaco) {
+  monaco.languages.register({ id: LANGUAGE, extensions: [".bk"], aliases: ["Mentue"] });
   monaco.languages.setMonarchTokensProvider(LANGUAGE, tokens);
   monaco.languages.setLanguageConfiguration(LANGUAGE, config);
   monaco.languages.registerCompletionItemProvider(LANGUAGE, {
@@ -160,7 +160,7 @@ export function registerBokoni(monaco: typeof Monaco) {
 
 /** Colours of the tokens above, for a light and a dark theme. */
 export function defineThemes(monaco: typeof Monaco) {
-  monaco.editor.defineTheme("bokoni-light", {
+  monaco.editor.defineTheme("mentue-light", {
     base: "vs",
     inherit: true,
     rules: [
@@ -179,7 +179,7 @@ export function defineThemes(monaco: typeof Monaco) {
     ],
     colors: { "editor.background": "#fbfaf8" },
   });
-  monaco.editor.defineTheme("bokoni-dark", {
+  monaco.editor.defineTheme("mentue-dark", {
     base: "vs-dark",
     inherit: true,
     rules: [

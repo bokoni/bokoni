@@ -1,6 +1,6 @@
 //! Compilation to IR: semantics of tricky cases, shape of the generated IR.
 
-use bokoni::{Engine, Value};
+use mentue::{Engine, Value};
 
 fn run(src: &str) -> String {
     let mut e = Engine::new();

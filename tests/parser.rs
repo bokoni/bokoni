@@ -1,5 +1,5 @@
-use bokoni::intern::Interner;
-use bokoni::{parser, printer};
+use mentue::intern::Interner;
+use mentue::{parser, printer};
 
 fn sexp(src: &str) -> String {
     let mut i = Interner::new();
@@ -301,7 +301,7 @@ fn error_lines(src: &str) -> Vec<usize> {
         Ok(_) => Vec::new(),
         Err(errs) => errs
             .iter()
-            .map(|e| bokoni::span::line_col(src, e.span.unwrap().start).0)
+            .map(|e| mentue::span::line_col(src, e.span.unwrap().start).0)
             .collect(),
     }
 }

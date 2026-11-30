@@ -52,7 +52,7 @@ export async function spike(wasmBytes, log) {
 
 if (typeof Bun !== "undefined" && import.meta.main) {
   const bytes = await Bun.file(
-    new URL("target/wasm32-unknown-unknown/release/bokoni_jit_spike.wasm", import.meta.url),
+    new URL("target/wasm32-unknown-unknown/release/mentue_jit_spike.wasm", import.meta.url),
   ).arrayBuffer();
   const ok = await spike(bytes, console.log);
   process.exit(ok ? 0 : 1);

@@ -778,7 +778,7 @@ fn temp(rt: &mut Runtime, a: &mut Args) -> R {
     let is_dir = a.named_bool(rt, "dir")?;
     let keep = a.named_bool(rt, "keep")?;
     let dir = std::env::temp_dir();
-    let (p, _) = fresh(&dir, "bokoni-", &suffix, is_dir)
+    let (p, _) = fresh(&dir, "mentue-", &suffix, is_dir)
         .map_err(|e| a.err(format!("{}: {}", dir.display(), io_msg(&e))))?;
     if !keep {
         rt.temps.0.push(p.clone());

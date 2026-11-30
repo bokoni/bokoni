@@ -1,6 +1,6 @@
 //! Macros: `macro name(params) … end`, expanded where they are called.
 
-use bokoni::Engine;
+use mentue::Engine;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -105,7 +105,7 @@ fn macros_from_previous_scripts_and_required_files() {
     )];
     e.set_loader(
         move |name, _| match files.iter().find(|(n, _)| *n == name) {
-            Some((n, t)) => Ok(bokoni::Source {
+            Some((n, t)) => Ok(mentue::Source {
                 name: format!("{n}.bk"),
                 text: t.to_string(),
             }),

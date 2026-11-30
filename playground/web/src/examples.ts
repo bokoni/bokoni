@@ -7,8 +7,8 @@ export interface Example {
 
 export const examples: Example[] = [
   {
-    name: "Hello, Bokoni",
-    code: `# Bokoni: Ruby-like syntax, gradual typing.
+    name: "Hello, Mentue",
+    code: `# Mentue: Ruby-like syntax, gradual typing.
 # Press Ctrl+Enter (⌘+Enter on a Mac) to run.
 
 def greet(who: str): str = "Hello, #{who}!"

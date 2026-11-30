@@ -1,11 +1,11 @@
-# Bokoni in wasmtime
+# Mentue in wasmtime
 
 The browser playground's module (`playground/wasm`: the interpreter compiled to
 WebAssembly, with `wasm-jit`) run by [wasmtime](https://wasmtime.dev) 48, as a native host
 such as the platform's kernel would run scripts in a sandbox: fuel, a memory limit, a
 stack limit, and nothing else to call.
 
-The module's functions compiled to WebAssembly (`bokoni::wasm_jit`, see
+The module's functions compiled to WebAssembly (`mentue::wasm_jit`, see
 [docs/execution.md](../../docs/execution.md)) are instantiated by `env.bk_compile` in the
 same store, against the module's memory and function table (`src/lib.rs`, `compile`):
 they use the same fuel and memory as the rest. Components do not share memory, so this

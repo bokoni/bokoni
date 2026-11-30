@@ -1,21 +1,21 @@
-//! `bokoni`: runs a script or an expression, or starts the REPL.
+//! `mentue`: runs a script or an expression, or starts the REPL.
 
-use bokoni::{Engine, Source, Value};
+use mentue::{Engine, Source, Value};
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage:
-  bokoni                    REPL
-  bokoni file.bk [args…]    runs a file (its arguments: `Sys.args()`)
-  bokoni -e \"code\" [args…]  runs code and prints the result
-  bokoni --ast file.bk      prints the syntax tree (S-expressions)
-  bokoni --ir file.bk       prints the IR (what the interpreter runs)
+  mentue                    REPL
+  mentue file.bk [args…]    runs a file (its arguments: `Sys.args()`)
+  mentue -e \"code\" [args…]  runs code and prints the result
+  mentue --ast file.bk      prints the syntax tree (S-expressions)
+  mentue --ir file.bk       prints the IR (what the interpreter runs)
   (--ast and --ir also accept -e \"code\")
   --no-jit                  no native compilation (interpreter only)
   (options come before the file; what follows it goes to the script)
-  a script may start with `#!/usr/bin/env bokoni`
+  a script may start with `#!/usr/bin/env mentue`
   `require \"lib/http\"` loads lib/http.bk, relative to the requiring file";
 
 fn main() -> ExitCode {
@@ -61,7 +61,7 @@ fn main() -> ExitCode {
     engine.set_warning_handler(|w| eprint!("{}", w.render("", "")));
     engine.set_jit(jit);
     // A script run from the shell may do what the user can.
-    engine.allow(bokoni::Caps::ALL);
+    engine.allow(mentue::Caps::ALL);
     engine.set_args(script_args);
     match code {
         None if ast || ir => usage_error("`--ast` / `--ir` expect a file or `-e`"),
@@ -142,7 +142,7 @@ fn repl(engine: &mut Engine) -> ExitCode {
     let interactive = io::stdin().is_terminal();
     if interactive {
         println!(
-            "bokoni {} — `:q` or Ctrl-D to quit",
+            "mentue {} — `:q` or Ctrl-D to quit",
             env!("CARGO_PKG_VERSION")
         );
     }

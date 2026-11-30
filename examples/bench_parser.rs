@@ -4,10 +4,10 @@
 //!
 //! The peg grammar covers a common subset (let, assignment, operators with precedence,
 //! calls, fields, indexing, lists, strings). It deliberately does *less* work than the
-//! Bokoni parser: no positions, no interning (names as `&str`), no detailed error
+//! Mentue parser: no positions, no interning (names as `&str`), no detailed error
 //! messages. The comparison therefore favours peg.
 
-use bokoni::intern::Interner;
+use mentue::intern::Interner;
 use std::time::Instant;
 
 include!("common/peg_grammar.rs");
@@ -44,10 +44,10 @@ fn run(src: &str) {
     let mb = src.len() as f64 / 1e6;
     println!("input: {} lines, {mb:.1} MB\n", src.lines().count());
 
-    let (t_lex, n_tokens) = best_of(5, || bokoni::lexer::tokenize(&src).unwrap().len());
+    let (t_lex, n_tokens) = best_of(5, || mentue::lexer::tokenize(&src).unwrap().len());
     let (t_ours, n_ours) = best_of(5, || {
         let mut i = Interner::new();
-        bokoni::parser::parse(&src, &mut i)
+        mentue::parser::parse(&src, &mut i)
             .unwrap()
             .body
             .stmts
@@ -62,13 +62,13 @@ fn run(src: &str) {
     println!("{:<36} {:>9} {:>10}", "", "time", "throughput");
     println!(
         "{:<36} {:>7.1}ms {:>7.0} MB/s   ({n_tokens} tokens)",
-        "bokoni: lexer only",
+        "mentue: lexer only",
         t_lex * 1e3,
         mb / t_lex
     );
     println!(
         "{:<36} {:>7.1}ms {:>7.0} MB/s",
-        "bokoni: lexer + parser + AST",
+        "mentue: lexer + parser + AST",
         t_ours * 1e3,
         mb / t_ours
     );
@@ -79,7 +79,7 @@ fn run(src: &str) {
         mb / t_peg
     );
     println!(
-        "ratio: bokoni / peg = {:.2}× (> 1: bokoni is faster)",
+        "ratio: mentue / peg = {:.2}× (> 1: mentue is faster)",
         t_peg / t_ours
     );
 }

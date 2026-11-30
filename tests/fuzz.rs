@@ -51,7 +51,7 @@ fn count(n: usize) -> usize {
 
 /// Result of a program in one mode: displayed value or errors.
 fn outcome(src: &str, jit: bool, eager: bool, checks: bool) -> String {
-    let mut e = bokoni::Engine::new();
+    let mut e = mentue::Engine::new();
     e.set_output(|_| {});
     e.set_static_checks(checks);
     e.set_jit(jit);
@@ -334,7 +334,7 @@ fn mutated_programs() {
     let mut r = seed(0xE703_7ED1_A0B4_28DB);
     // The corpus itself runs without errors.
     for src in CORPUS {
-        let mut e = bokoni::Engine::new();
+        let mut e = mentue::Engine::new();
         e.set_output(|_| {});
         if let Err(err) = e.eval(src) {
             panic!("invalid corpus:\n{}", err.render(src, "corpus"));

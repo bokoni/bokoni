@@ -1,6 +1,6 @@
 //! Prints the AST as S-expressions: `(+ 1 (* 2 3))`.
 //!
-//! Used by the parser tests and by `bokoni --ast`.
+//! Used by the parser tests and by `mentue --ast`.
 
 use crate::ast::*;
 use crate::intern::{Interner, Symbol};

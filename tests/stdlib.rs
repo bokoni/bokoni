@@ -1,6 +1,6 @@
 //! The standard library: `Sys`, capabilities given by the host.
 
-use bokoni::{Caps, Engine};
+use mentue::{Caps, Engine};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -118,7 +118,7 @@ fn unknown_functions_and_arguments() {
 
 /// An empty directory of its own for a test, as a path a script can use.
 fn temp(name: &str) -> String {
-    let d = std::env::temp_dir().join(format!("bokoni-{}-{name}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("mentue-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d.to_string_lossy().replace('\\', "/")
@@ -676,7 +676,7 @@ fn command_line_sub_commands_and_environment() {
     let src = |argv: &str| {
         format!(
             r#"Cli.parse(name: "tool", options: [Cli.flag("verbose", short: "v")], commands: [
-  Cli.command("build", options: [Cli.option("jobs", short: "j", default: 4, env: "BOKONI_TEST_JOBS")],
+  Cli.command("build", options: [Cli.option("jobs", short: "j", default: 4, env: "MENTUE_TEST_JOBS")],
               args: [Cli.arg("target", default: "all")]),
   Cli.command("push", options: [Cli.option("token", required: true)]),
 ], argv: {argv})"#
@@ -687,7 +687,7 @@ fn command_line_sub_commands_and_environment() {
         r#"{command: "build", verbose: true, jobs: 8, target: "web"}"#
     );
     // SAFETY: the only test that reads this variable.
-    unsafe { std::env::set_var("BOKONI_TEST_JOBS", "2") };
+    unsafe { std::env::set_var("MENTUE_TEST_JOBS", "2") };
     assert_eq!(
         run(&src(r#"["build"]"#), Caps::ENV),
         r#"{command: "build", verbose: false, jobs: 2, target: "all"}"#
@@ -721,7 +721,7 @@ fn command_line_sub_commands_and_environment() {
         "{out}"
     );
     assert!(
-        out.contains("-j, --jobs <jobs>  (default: 4; env: BOKONI_TEST_JOBS)"),
+        out.contains("-j, --jobs <jobs>  (default: 4; env: MENTUE_TEST_JOBS)"),
         "{out}"
     );
 }
@@ -926,7 +926,7 @@ let td = Fs.temp(dir: true)
     let leftover = std::fs::read_dir(std::env::temp_dir())
         .unwrap()
         .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().starts_with("bokoni-"))
+        .filter(|e| e.file_name().to_string_lossy().starts_with("mentue-"))
         .filter(|e| e.file_name().to_string_lossy().ends_with(".txt"))
         .count();
     assert_eq!(leftover, 0);

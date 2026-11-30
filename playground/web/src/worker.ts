@@ -1,8 +1,8 @@
-// Runs Bokoni off the main thread: a script that loops forever does not freeze the page,
+// Runs Mentue off the main thread: a script that loops forever does not freeze the page,
 // and the page can stop it (by terminating this worker).
 
-import wasmUrl from "./generated/bokoni.wasm?url";
-import { Bokoni } from "./bokoni";
+import wasmUrl from "./generated/mentue.wasm?url";
+import { Mentue } from "./mentue";
 import type { Reply, Request } from "./protocol";
 
 /** Printed text beyond this is dropped (a script printing in a loop). */
@@ -46,7 +46,7 @@ function onOutput(text: string) {
 }
 
 /** The instance, recreated after a crash (its memory may be inconsistent). */
-let instance: Promise<Bokoni> | undefined;
+let instance: Promise<Mentue> | undefined;
 
 self.onmessage = async (e: MessageEvent<Request>) => {
   const { id, kind, src } = e.data;
@@ -56,7 +56,7 @@ self.onmessage = async (e: MessageEvent<Request>) => {
   truncated = false;
   lastFlush = performance.now();
   try {
-    instance ??= module.then((m) => Bokoni.instantiate(m, onOutput));
+    instance ??= module.then((m) => Mentue.instantiate(m, onOutput));
     const bk = await instance;
     const start = performance.now();
     const answer = kind === "run" ? bk.run(src) : bk.check(src);

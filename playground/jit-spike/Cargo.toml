@@ -1,5 +1,5 @@
 [package]
-name = "bokoni-jit-spike"
+name = "mentue-jit-spike"
 version = "0.1.0"
 edition = "2024"
 description = "Phase 0 of a WebAssembly backend: code written with wasm-encoder, called from Rust"

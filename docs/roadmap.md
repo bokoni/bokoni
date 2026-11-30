@@ -49,7 +49,7 @@ source ─► lexer ─► parser ─► AST ─► type checker ─► typed IR
 ### v0.3 — Typed IR
 
 - [x] Register-based IR in basic blocks (`src/ir.rs`), registers typed `int` / `float` /
-      `bool` / `value`; readable output: `bokoni --ir file.bk`
+      `bool` / `value`; readable output: `mentue --ir file.bk`
 - [x] AST → IR compilation (`src/compile.rs`): capture analysis (captured variables in
       cells, the others in registers), globals in slots resolved at compile time
 - [x] Registers typed from annotations and from the types inferred by the checker; a
@@ -87,7 +87,7 @@ JIT's job (direct calls, unboxed values).
       benefits too
 - [x] Insufficient native stack (very deep recursion): resumed in the interpreter,
       whose stack grows on the heap (v0.14)
-- [x] Cargo feature `jit` (on by default); `Engine::set_jit(false)`, `bokoni --no-jit`
+- [x] Cargo feature `jit` (on by default); `Engine::set_jit(false)`, `mentue --no-jit`
 - [x] Compile more: lists (v0.5, v0.14), methods (v0.13), strings and calls into the
       interpreter from native code, with boxed values (v0.15)
 
@@ -241,7 +241,7 @@ namespaces, `trait` for shared behavior.
       module can be reopened (also by a later script)
 - [x] `require "file"`: loaded once, before the script is checked (its declarations
       known as a previous script's); nested requires, cycles reported; files provided
-      by the host (`Engine::set_loader`), from disk for the `bokoni` command
+      by the host (`Engine::set_loader`), from disk for the `mentue` command
 
 ### v0.11 — Visibility
 
@@ -465,7 +465,7 @@ namespaces, `trait` for shared behavior.
       structure that contains itself; deep nesting grows the stack
 - [x] `engine.check(src, name)`: syntax and static checks without running
 - [x] Browser playground (`playground/`): the interpreter in WebAssembly (no JIT
-      inside wasm), a Monaco editor with Bokoni highlighting, static errors as one
+      inside wasm), a Monaco editor with Mentue highlighting, static errors as one
       types, runs in a worker (stop, 10 s limit), examples, links with the code;
       400 nested calls at most (the browser's stack, about 1 MB in a Chrome worker)
 - [x] WebAssembly backend (`wasm-jit` feature, `src/wasm_jit.rs`): inside WebAssembly,
@@ -532,7 +532,7 @@ namespaces, `trait` for shared behavior.
       and a loop over objects as fast as before
 
 - [x] Size of the playground's module measured (2.0 MB, 628 KB compressed): Cranelift
-      is about 5% of it, Bokoni's own code most of it (its JIT a quarter, `Jit::define`
+      is about 5% of it, Mentue's own code most of it (its JIT a quarter, `Jit::define`
       alone 260 KB, Cranelift's builder inlined into it). Left as it is: Chrome compiles
       it in 1.5 ms whatever its size (lazily), the editor's JavaScript weighs 3.9 MB;
       `opt-level = "s"` gives 1.5 MB but an interpreter 3 to 8% slower (built-ins up to
@@ -575,12 +575,12 @@ namespaces, `trait` for shared behavior.
 
 ### v0.21 — Standard library and scripting
 
-Bokoni as a scripting language for the shell, in place of a `bash` or PowerShell
+Mentue as a scripting language for the shell, in place of a `bash` or PowerShell
 script, without giving up what makes it safe to embed.
 
 - **Capabilities.** `Engine::new()` touches nothing of the system, as today (playground,
   wasmtime host, applications running scripts they do not trust). The host enables what
-  a script may do: `engine.allow(Caps::FS | Caps::ENV | Caps::PROC)`; the `bokoni`
+  a script may do: `engine.allow(Caps::FS | Caps::ENV | Caps::PROC)`; the `mentue`
   command allows everything. A function of a capability not allowed: a clear error
   (`Fs.read: file access not allowed by the host`). The pure modules (text, JSON, maths)
   are always there.
@@ -594,9 +594,9 @@ Phases, each its own commits:
 - [x] **1. Script basics**: `Sys.args`, `Sys.env(name)` / `Sys.env()` / `Sys.set_env`,
       `Sys.exit(code)` (an `ErrorKind::Exit` that `rescue` does not catch), `Sys.os`,
       `Sys.cwd` / `Sys.cd`, `eprint`, reading the input (`Sys.read_line()`,
-      `Sys.stdin_lines()`, `Sys.stdin()`), `#!/usr/bin/env bokoni` on the first line,
-      the exit code of the `bokoni` command (1 on an error, that of `Sys.exit`),
-      `bokoni file.bk a b` passing `a b` to the script; `while let x = e … end` (until
+      `Sys.stdin_lines()`, `Sys.stdin()`), `#!/usr/bin/env mentue` on the first line,
+      the exit code of the `mentue` command (1 on an error, that of `Sys.exit`),
+      `mentue file.bk a b` passing `a b` to the script; `while let x = e … end` (until
       `nil` or `false`, `x` refined in the body, as `if let`)
 - [x] **2. Files and paths** (`cat`, `ls`, `cp`, `mv`, `rm`, `mkdir`, `find`): `Fs.read`,
       `Fs.write`, `Fs.append`, `Fs.lines`, `Fs.exists`, `Fs.is_dir`, `Fs.is_file`,
@@ -610,7 +610,7 @@ Phases, each its own commits:
       removal)
 - [x] **3. Processes**: a command literal `` $`git log -n #{n}` `` (the lexer's `Cmd`,
       the parser's call of `Proc.$cmd` with its text and values): split into words when
-      it runs, as a shell would (quotes, `\`, `~`, globs matched by Bokoni, an error if
+      it runs, as a shell would (quotes, `\`, `~`, globs matched by Mentue, an error if
       none matches), each `#{x}` one argument (a list: one per element), never split nor
       matched again, never through `sh`, so nothing to escape. `|` pipes, `<`, `>`, `>>`,
       `2>`, `2>>`, `2>&1`. Used, its output is captured (`{out, err, code, ok}`); alone on
@@ -658,7 +658,7 @@ Phases, each its own commits:
 ### Next
 
 - `Http` (`get`, `post`, headers, JSON) behind a `Caps::NET`: a TLS dependency (about
-  1–2 MB more for the `bokoni` command; left out of the playground).
+  1–2 MB more for the `mentue` command; left out of the playground).
 
 ## Decisions that commit the JIT
 
@@ -678,7 +678,7 @@ Phases, each its own commits:
 operators, calls, fields, indexing, lists, strings). The peg version does *less* work
 (no positions, no interning).
 
-| Measure                                 | bokoni        | peg          |
+| Measure                                 | mentue        | peg          |
 |-----------------------------------------|---------------|--------------|
 | 150,000-line file (9 MB)                | ~60 ms (150 MB/s) | ~93 ms (100 MB/s) |
 | Small script (60 lines) × 20,000        | ~400 ms       | ~820 ms      |

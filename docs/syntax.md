@@ -949,7 +949,7 @@ Http.get("example.org")
   declarations are known as those of a previous script. Nested `require`s are loaded
   first; a cycle is an error.
 - `require` is written at the top level of the script, with a literal name.
-- Embedded, the files are provided by the host (`Engine::set_loader`); the `bokoni`
+- Embedded, the files are provided by the host (`Engine::set_loader`); the `mentue`
   command reads them from disk (`.bk` added when the name has no extension).
 
 ## Standard library
@@ -959,7 +959,7 @@ Modules of Rust functions, called as those of a script's modules: `Sys.env("HOME
 ### Capabilities
 
 What touches the system needs the host's permission: an embedded engine has none
-(`Engine::new()`), the `bokoni` command gives them all. Without it, a call is an error
+(`Engine::new()`), the `mentue` command gives them all. Without it, a call is an error
 (caught by `rescue`):
 
 ```ruby
@@ -973,8 +973,8 @@ engine.allow(Caps::ENV | Caps::FS);   // Caps::STDIN, Caps::PROC, Caps::ALL
 ### `Sys`: the script's process
 
 ```ruby
-#!/usr/bin/env bokoni
-# bokoni deploy.bk prod --dry
+#!/usr/bin/env mentue
+# mentue deploy.bk prod --dry
 
 let [target, ...flags] = Sys.args()        # ["prod", "--dry"]
 let home = Sys.env("HOME")                 # str, nil if not set (Caps::ENV)
@@ -993,10 +993,10 @@ eprint("warning: no target")               # to the error output (as print, to s
 Sys.exit(2)                                # ends the script with that code
 ```
 
-- `Sys.exit(code)` ends the script at once, even inside `begin … rescue`; the `bokoni`
+- `Sys.exit(code)` ends the script at once, even inside `begin … rescue`; the `mentue`
   command exits with that code (1 after an error, 0 otherwise).
-- `bokoni script.bk a b`: what follows the file goes to the script (`Sys.args()`); the
-  options of `bokoni` come before it. A first line `#!…` is a comment.
+- `mentue script.bk a b`: what follows the file goes to the script (`Sys.args()`); the
+  options of `mentue` come before it. A first line `#!…` is a comment.
 - Embedded: `Engine::set_args`, `Engine::set_error_output`.
 
 ### `Fs`: files and directories (`Caps::FS`)

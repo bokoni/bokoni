@@ -5,18 +5,18 @@
 
 import { beforeAll, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { Bokoni } from "../src/bokoni";
+import { Mentue } from "../src/mentue";
 
 let module: WebAssembly.Module;
-let bk: Bokoni;
+let bk: Mentue;
 let printed = "";
 
 const fresh = async () => {
-  bk = await Bokoni.instantiate(module, (t) => (printed += t));
+  bk = await Mentue.instantiate(module, (t) => (printed += t));
 };
 
 beforeAll(async () => {
-  const bytes = await Bun.file(new URL("../src/generated/bokoni.wasm", import.meta.url)).arrayBuffer();
+  const bytes = await Bun.file(new URL("../src/generated/mentue.wasm", import.meta.url)).arrayBuffer();
   module = await WebAssembly.compile(bytes);
   await fresh();
 });
@@ -86,7 +86,7 @@ function literals(src: string): string[] {
   return out;
 }
 
-/** Programs: literals that look like Bokoni code. */
+/** Programs: literals that look like Mentue code. */
 async function corpus(): Promise<string[]> {
   const progs = new Set<string>();
   for await (const f of new Glob("tests/*.rs").scan(root)) {
@@ -137,7 +137,7 @@ test("the programs of the Rust tests and of syntax.md: the same answers", async 
   expect(progs.length).toBeGreaterThan(500);
   // Not vacuous: most programs compile functions (many literals are fragments).
   expect(compiled).toBeGreaterThan(progs.length / 2);
-  // Bokoni's control flow graphs are reducible: all structured.
+  // Mentue's control flow graphs are reducible: all structured.
   expect(dispatched).toBe(0);
   // Every function the JIT builds is translated.
   expect(untranslated.slice(0, 3)).toEqual([]);

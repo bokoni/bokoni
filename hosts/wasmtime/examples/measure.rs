@@ -1,7 +1,7 @@
 //! Time and fuel of a few scripts in wasmtime, interpreted and compiled:
 //! `cargo run --release --example measure` (after building `playground/wasm`).
 
-use bokoni_wasmtime::{Host, Limits};
+use mentue_wasmtime::{Host, Limits};
 use std::time::Instant;
 
 const SCRIPTS: &[(&str, &str)] = &[
@@ -25,7 +25,7 @@ const SCRIPTS: &[(&str, &str)] = &[
 fn main() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../playground/wasm/target/wasm32-unknown-unknown/release/bokoni_playground.wasm"
+        "/../../playground/wasm/target/wasm32-unknown-unknown/release/mentue_playground.wasm"
     );
     let wasm = std::fs::read(path).expect("build playground/wasm first");
     std::thread::Builder::new()

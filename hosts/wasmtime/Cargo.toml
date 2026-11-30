@@ -1,8 +1,8 @@
 [package]
-name = "bokoni-wasmtime"
+name = "mentue-wasmtime"
 version = "0.1.0"
 edition = "2024"
-description = "Bokoni compiled to WebAssembly, run by wasmtime: a sandbox with fuel and a memory limit, whose functions compile to WebAssembly too"
+description = "Mentue compiled to WebAssembly, run by wasmtime: a sandbox with fuel and a memory limit, whose functions compile to WebAssembly too"
 publish = false
 
 [dependencies]

@@ -1,11 +1,11 @@
-// The playground page: a Monaco editor, Bokoni run in a worker, its output beside.
+// The playground page: a Monaco editor, Mentue run in a worker, its output beside.
 
 import * as monaco from "./monaco";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import "./style.css";
-import type { Answer, Diagnostic } from "./bokoni";
+import type { Answer, Diagnostic } from "./mentue";
 import { examples } from "./examples";
-import { defineThemes, LANGUAGE, registerBokoni } from "./language";
+import { defineThemes, LANGUAGE, registerMentue } from "./language";
 import { Runner, type Outcome } from "./runner";
 import { decodeShared, encodeShared } from "./share";
 
@@ -13,7 +13,7 @@ self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
 const RUN_TIMEOUT = 10_000;
 const CHECK_DELAY = 300;
-const STORE = "bokoni.playground.code";
+const STORE = "mentue.playground.code";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const runButton = $<HTMLButtonElement>("run");
@@ -57,27 +57,27 @@ const icons: Record<Theme, string> = {
   dark: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
 };
 const dark = matchMedia("(prefers-color-scheme: dark)");
-let theme: Theme = (load("bokoni.playground.theme") as Theme | null) ?? "auto";
+let theme: Theme = (load("mentue.playground.theme") as Theme | null) ?? "auto";
 
 function applyTheme() {
   const isDark = theme === "dark" || (theme === "auto" && dark.matches);
   if (theme === "auto") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
-  monaco.editor.setTheme(isDark ? "bokoni-dark" : "bokoni-light");
+  monaco.editor.setTheme(isDark ? "mentue-dark" : "mentue-light");
   themeButton.title = `Theme: ${theme}`;
   themeButton.innerHTML = icons[theme];
 }
 
 themeButton.onclick = () => {
   theme = theme === "auto" ? "light" : theme === "light" ? "dark" : "auto";
-  save("bokoni.playground.theme", theme);
+  save("mentue.playground.theme", theme);
   applyTheme();
 };
 dark.addEventListener("change", applyTheme);
 
 // ─── Editor
 
-registerBokoni(monaco);
+registerMentue(monaco);
 defineThemes(monaco);
 
 const editor = monaco.editor.create($("editor"), {
@@ -118,7 +118,7 @@ let checkTimer: ReturnType<typeof setTimeout> | undefined;
 function markers(diags: Diagnostic[]) {
   monaco.editor.setModelMarkers(
     model,
-    "bokoni",
+    "mentue",
     diags
       .filter((d) => d.line !== undefined)
       .map((d) => ({
@@ -292,7 +292,7 @@ function toast(text: string) {
 
 const main = $("main");
 const divider = $("divider");
-const split = Number(load("bokoni.playground.split")) || 0.58;
+const split = Number(load("mentue.playground.split")) || 0.58;
 main.style.setProperty("--split", String(split));
 divider.onpointerdown = (e) => {
   divider.setPointerCapture(e.pointerId);
@@ -305,7 +305,7 @@ divider.onpointerdown = (e) => {
   divider.onpointerup = () => {
     divider.onpointermove = null;
     divider.classList.remove("dragging");
-    save("bokoni.playground.split", main.style.getPropertyValue("--split"));
+    save("mentue.playground.split", main.style.getPropertyValue("--split"));
   };
 };
 

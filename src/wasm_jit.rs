@@ -1,4 +1,4 @@
-//! The Cranelift JIT (`crate::jit`) for Bokoni itself running in WebAssembly, where native
+//! The Cranelift JIT (`crate::jit`) for Mentue itself running in WebAssembly, where native
 //! code cannot be generated (`wasm-jit` feature; `docs/execution.md`).
 //!
 //! The JIT builds its functions in Cranelift's IR (CLIF) as it does natively, both tiers

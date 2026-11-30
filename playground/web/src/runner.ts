@@ -1,7 +1,7 @@
 // Page side of the worker: one request at a time; a run that takes too long, or that the
 // user stops, terminates the worker (a new one is started for the next request).
 
-import type { Answer } from "./bokoni";
+import type { Answer } from "./mentue";
 import type { Reply, Request } from "./protocol";
 
 export type Outcome =

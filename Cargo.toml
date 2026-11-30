@@ -1,5 +1,5 @@
 [package]
-name = "bokoni"
+name = "mentue"
 version = "0.1.0"
 edition = "2024"
 description = "Scripting language embedded in Rust, Ruby-like syntax, gradual typing"
@@ -10,7 +10,7 @@ exclude = ["playground", "hosts"]
 path = "src/lib.rs"
 
 [[bin]]
-name = "bokoni"
+name = "mentue"
 path = "src/main.rs"
 
 [dependencies]
@@ -43,7 +43,7 @@ jit = [
     "cranelift-codegen/unwind",
     "cranelift-codegen/timing",
 ]
-# The same compilation for Bokoni running in WebAssembly: its functions written as
+# The same compilation for Mentue running in WebAssembly: its functions written as
 # WebAssembly modules the host compiles (`wasm_jit`).
 wasm-jit = ["clif", "dep:wasm-encoder", "dep:target-lexicon"]
 # (The JIT's functions built in Cranelift's IR: both of the above.)

@@ -5,7 +5,7 @@
 //! (interpreter, JIT, JIT from the first call): the output and the result must be the
 //! same.
 
-use bokoni::Engine;
+use mentue::Engine;
 use std::cell::RefCell;
 use std::rc::Rc;
 

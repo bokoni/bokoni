@@ -6,7 +6,7 @@
 //! `BK_STRESS=<n>` multiplies the number of programs (default 1).
 #![cfg(feature = "jit")]
 
-use bokoni::Engine;
+use mentue::Engine;
 
 /// Pseudo-random generator (xorshift64*): no dependency, reproducible.
 struct Rng(u64);

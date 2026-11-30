@@ -1,19 +1,19 @@
-// Functions compiled to WebAssembly (`bokoni::wasm_jit`) against the interpreter: the
+// Functions compiled to WebAssembly (`mentue::wasm_jit`) against the interpreter: the
 // same answer (value, errors, positions, call stack) for each program, run interpreted,
 // compiled as usual, and with every function compiled from its first call (`eager`: the
 // baseline code of the untyped ones).
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { Bokoni } from "../src/bokoni";
+import { Mentue } from "../src/mentue";
 import { examples } from "../src/examples";
 import { program } from "./generate";
 
-let bk: Bokoni;
+let bk: Mentue;
 let printed = "";
 
 beforeAll(async () => {
-  const bytes = await Bun.file(new URL("../src/generated/bokoni.wasm", import.meta.url)).arrayBuffer();
-  bk = await Bokoni.instantiate(await WebAssembly.compile(bytes), (t) => (printed += t));
+  const bytes = await Bun.file(new URL("../src/generated/mentue.wasm", import.meta.url)).arrayBuffer();
+  bk = await Mentue.instantiate(await WebAssembly.compile(bytes), (t) => (printed += t));
 });
 
 /**

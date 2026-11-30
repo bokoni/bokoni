@@ -1,7 +1,7 @@
 //! Introspection from Rust: the script's declarations and their annotations.
 //!
 //! ```
-//! use bokoni::Engine;
+//! use mentue::Engine;
 //!
 //! let mut engine = Engine::new();
 //! engine

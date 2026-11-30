@@ -1,4 +1,4 @@
-// The Bokoni interpreter compiled to WebAssembly (see `playground/wasm`): a thin wrapper
+// The Mentue interpreter compiled to WebAssembly (see `playground/wasm`): a thin wrapper
 // around its exports. Used by the worker, and by the tests under Bun.
 //
 // Its typed functions are compiled to WebAssembly modules as it runs (`bk_compile`): each
@@ -49,7 +49,7 @@ interface Exports {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export class Bokoni {
+export class Mentue {
   private constructor(private readonly x: Exports) {}
 
   /**
@@ -59,7 +59,7 @@ export class Bokoni {
   static async instantiate(
     module: WebAssembly.Module,
     onOutput: (text: string) => void,
-  ): Promise<Bokoni> {
+  ): Promise<Mentue> {
     let exports: Exports | undefined;
     const instance = await WebAssembly.instantiate(module, {
       env: {
@@ -81,14 +81,14 @@ export class Bokoni {
             return base;
           } catch (e) {
             // (The function stays interpreted.)
-            console.warn("bokoni: compiling a function failed", e);
+            console.warn("mentue: compiling a function failed", e);
             return -1;
           }
         },
       },
     });
     exports = instance.exports as unknown as Exports;
-    return new Bokoni(exports);
+    return new Mentue(exports);
   }
 
   /** Runs the script in a new engine. */

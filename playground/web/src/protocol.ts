@@ -1,6 +1,6 @@
-// Messages between the page and the worker that runs Bokoni.
+// Messages between the page and the worker that runs Mentue.
 
-import type { Answer } from "./bokoni";
+import type { Answer } from "./mentue";
 
 export interface Request {
   id: number;

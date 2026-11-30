@@ -1,7 +1,7 @@
 //! Script values serialized with `serde` (feature `serde`).
 #![cfg(feature = "serde")]
 
-use bokoni::Engine;
+use mentue::Engine;
 
 /// JSON of the program's value, or the serialization error.
 fn json(src: &str) -> String {

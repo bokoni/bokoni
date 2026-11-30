@@ -1,18 +1,18 @@
 // The WebAssembly interpreter, as the worker uses it (`bun test`, after `bun run wasm`).
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { Bokoni } from "../src/bokoni";
+import { Mentue } from "../src/mentue";
 import { examples } from "../src/examples";
 import { decodeShared, encodeShared } from "../src/share";
 
 let module: WebAssembly.Module;
 let printed = "";
-let bk: Bokoni;
+let bk: Mentue;
 
 beforeAll(async () => {
-  const bytes = await Bun.file(new URL("../src/generated/bokoni.wasm", import.meta.url)).arrayBuffer();
+  const bytes = await Bun.file(new URL("../src/generated/mentue.wasm", import.meta.url)).arrayBuffer();
   module = await WebAssembly.compile(bytes);
-  bk = await Bokoni.instantiate(module, (t) => (printed += t));
+  bk = await Mentue.instantiate(module, (t) => (printed += t));
 });
 
 const run = (src: string) => {

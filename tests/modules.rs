@@ -3,7 +3,7 @@
 //! Every program runs in each execution mode (interpreter, JIT, JIT from the first
 //! call): the output and the result must be the same.
 
-use bokoni::Engine;
+use mentue::Engine;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -178,7 +178,7 @@ fn with_files(files: &[(&'static str, &'static str)]) -> (Engine, Rc<RefCell<Vec
     let files: Vec<(&str, &str)> = files.to_vec();
     e.set_loader(
         move |name, _from| match files.iter().find(|(n, _)| *n == name) {
-            Some((n, text)) => Ok(bokoni::Source {
+            Some((n, text)) => Ok(mentue::Source {
                 name: format!("{n}.bk"),
                 text: text.to_string(),
             }),

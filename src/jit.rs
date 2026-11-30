@@ -93,7 +93,7 @@ use cranelift_module::{FuncId, Linkage};
 use cranelift_module::{Module, default_libcall_names};
 use std::rc::Rc;
 
-/// Where the functions built go: Cranelift's machine code, or, for Bokoni running in
+/// Where the functions built go: Cranelift's machine code, or, for Mentue running in
 /// WebAssembly, WebAssembly modules (`crate::wasm_jit`).
 #[cfg(feature = "jit")]
 type ClifModule = JITModule;

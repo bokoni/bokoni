@@ -1,7 +1,7 @@
-//! Bokoni in wasmtime: the same answers interpreted and compiled, and the limits stop the
+//! Mentue in wasmtime: the same answers interpreted and compiled, and the limits stop the
 //! compiled code too.
 
-use bokoni_wasmtime::{Host, Limits, Run};
+use mentue_wasmtime::{Host, Limits, Run};
 use std::sync::OnceLock;
 
 /// The playground's module, built once.
@@ -17,7 +17,7 @@ fn host() -> &'static Host {
             .success();
         assert!(ok, "building the playground's module");
         let wasm = std::fs::read(format!(
-            "{dir}/target/wasm32-unknown-unknown/release/bokoni_playground.wasm"
+            "{dir}/target/wasm32-unknown-unknown/release/mentue_playground.wasm"
         ))
         .unwrap();
         Host::new(&wasm, Limits::default().stack).unwrap()

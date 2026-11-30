@@ -1,7 +1,7 @@
-//! Bokoni: a scripting language embedded in Rust, with Ruby-like syntax and gradual typing.
+//! Mentue: a scripting language embedded in Rust, with Ruby-like syntax and gradual typing.
 //!
 //! ```
-//! use bokoni::Engine;
+//! use mentue::Engine;
 //!
 //! let mut engine = Engine::new();
 //! engine.register_fn("double", |x: i64| x * 2);
