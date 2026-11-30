@@ -636,13 +636,14 @@ Phases, each its own commits:
       `Time.zone`; checked against `date` on four zones, both hemispheres. Commands in
       the background: `` $`…&` `` and `Proc.spawn` return a job, `Proc.wait` (`?`),
       `Proc.running`, `Proc.kill`; their output read by threads meanwhile
-- [x] **6. Command-line tools**: `Cli.parse(usage)`, the usage text as the
-      specification and the `--help` (docopt-like: `<arg>`, `[<arg>...]`, flags, options
-      with a value, repeatable, typed by their `[default: …]`; `-h`, exit code 2 with
-      the usage line on a wrong argument); `Term`: styles and colors (off when the
-      output is not a terminal, `NO_COLOR`, `FORCE_COLOR`, `Term.set_color`), `strip`,
-      `is_tty`, `width` (`COLUMNS`, the terminal's size), `ask`, `confirm`, `choose`
-      (questions on the error output)
+- [x] **6. Command-line tools**: `Cli.parse` of declarations (`Cli.flag`, `Cli.option`
+      typed by its default or `kind:`, `many:`, `choices:`, `env:`, `required:`;
+      `Cli.arg`, `optional:`, `many:`, `default:`; `Cli.command`, nested), the help
+      made from them (`-h`, `--version`), exit code 2 with the usage line on a wrong
+      argument, the declarations checked (names twice, `-h`); `Term`: styles and
+      colors (off when the output is not a terminal, `NO_COLOR`, `FORCE_COLOR`,
+      `Term.set_color`), `strip`, `is_tty`, `width` (`COLUMNS`, the terminal's size),
+      `ask`, `confirm`, `choose` (questions on the error output)
 - [x] **7. Data formats**, without a dependency: `Csv.parse` (RFC 4180, hashes by the
       header or lists, `sep:`) / `Csv.write`; `Base64` (`url:`), `Hex`; `Digest.sha256`,
       `sha1`, `md5` of a text, `Digest.file` streamed (checked against the standard

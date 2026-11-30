@@ -630,38 +630,41 @@ fn streams(src: &str, caps: Caps) -> (String, String, String) {
     (o, w, r)
 }
 
-const USAGE: &str = r#"let usage = "
-  Usage: deploy [options] <target> [<files>...]
-
-  Deploys the app.
-
-    -f, --force        Overwrite what exists
-    -p, --port <n>     Port [default: 8080]
-    -t, --tag <t>...   Tags
-    --dry-run          Only show
-"
+const DECL: &str = r#"let decl = [
+  Cli.flag("force", short: "f", help: "Overwrite what exists"),
+  Cli.option("port", short: "p", default: 8080, help: "Port"),
+  Cli.option("tag", short: "t", many: true),
+  Cli.option("env", choices: ["dev", "prod"], default: "dev"),
+  Cli.flag("dry-run"),
+]
+let args = [Cli.arg("target"), Cli.arg("files", many: true, optional: true)]
 "#;
+
+fn cli(argv: &str) -> String {
+    run(
+        &format!(
+            "{DECL}Cli.parse(name: \"deploy\", about: \"Deploys.\", options: decl, args: args, argv: {argv})"
+        ),
+        Caps::NONE,
+    )
+}
 
 #[test]
 fn command_line_options() {
-    let p = |args: &str| {
-        run(
-            &format!("{USAGE}Cli.parse(usage, args: {args})"),
-            Caps::NONE,
-        )
-    };
     assert_eq!(
-        p(r#"["prod"]"#),
-        r#"{force: false, port: 8080, tag: [], dry_run: false, target: "prod", files: []}"#
+        cli(r#"["prod"]"#),
+        r#"{force: false, port: 8080, tag: [], env: "dev", dry_run: false, target: "prod", files: []}"#
     );
     assert_eq!(
-        p(r#"["-fp9000", "prod", "a", "--tag=x", "-t", "y", "--dry-run", "--", "-b"]"#),
-        r#"{force: true, port: 9000, tag: ["x", "y"], dry_run: true, target: "prod", files: ["a", "-b"]}"#
+        cli(
+            r#"["-fp9000", "prod", "a", "--tag=x", "-t", "y", "--dry-run", "--env", "prod", "--", "-b"]"#
+        ),
+        r#"{force: true, port: 9000, tag: ["x", "y"], env: "prod", dry_run: true, target: "prod", files: ["a", "-b"]}"#
     );
     // The script's own arguments by default.
     assert_eq!(
         run(
-            &format!("{USAGE}let o = Cli.parse(usage)\n[o.target, o.files]"),
+            &format!("{DECL}let o = Cli.parse(options: decl, args: args)\n[o.target, o.files]"),
             Caps::NONE
         ),
         r#"["a", ["b c"]]"#
@@ -669,18 +672,90 @@ fn command_line_options() {
 }
 
 #[test]
+fn command_line_sub_commands_and_environment() {
+    let src = |argv: &str| {
+        format!(
+            r#"Cli.parse(name: "tool", options: [Cli.flag("verbose", short: "v")], commands: [
+  Cli.command("build", options: [Cli.option("jobs", short: "j", default: 4, env: "BOKONI_TEST_JOBS")],
+              args: [Cli.arg("target", default: "all")]),
+  Cli.command("push", options: [Cli.option("token", required: true)]),
+], argv: {argv})"#
+        )
+    };
+    assert_eq!(
+        run(&src(r#"["build", "-vj8", "web"]"#), Caps::NONE),
+        r#"{command: "build", verbose: true, jobs: 8, target: "web"}"#
+    );
+    // SAFETY: the only test that reads this variable.
+    unsafe { std::env::set_var("BOKONI_TEST_JOBS", "2") };
+    assert_eq!(
+        run(&src(r#"["build"]"#), Caps::ENV),
+        r#"{command: "build", verbose: false, jobs: 2, target: "all"}"#
+    );
+    // Without `Caps::ENV`, not read.
+    assert_eq!(
+        run(&src(r#"["build"]"#), Caps::NONE),
+        r#"{command: "build", verbose: false, jobs: 4, target: "all"}"#
+    );
+    for (argv, msg, usage) in [
+        ("[]", "missing <command>", "Usage: tool [options] <command>"),
+        (
+            r#"["ship"]"#,
+            "unknown command 'ship'",
+            "Usage: tool [options] <command>",
+        ),
+        (
+            r#"["push"]"#,
+            "missing --token",
+            "Usage: tool push [options]",
+        ),
+    ] {
+        let (out, err, r) = streams(&src(argv), Caps::NONE);
+        assert_eq!((out.as_str(), r.as_str()), ("", "exit 2"), "{argv}");
+        assert!(err.starts_with(&format!("tool: {msg}\n{usage}\n")), "{err}");
+    }
+    let (out, _, r) = streams(&src(r#"["build", "-h"]"#), Caps::NONE);
+    assert_eq!(r, "exit 0");
+    assert!(
+        out.starts_with("Usage: tool build [options] [<target>]\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("-j, --jobs <jobs>  (default: 4; env: BOKONI_TEST_JOBS)"),
+        "{out}"
+    );
+}
+
+#[test]
 fn command_line_help_and_errors() {
     let (out, err, r) = streams(
-        &format!("{USAGE}Cli.parse(usage, args: [\"-h\"])"),
+        &format!(
+            "{DECL}Cli.parse(name: \"deploy\", about: \"Deploys.\", options: decl, args: args, argv: [\"-h\"])"
+        ),
         Caps::NONE,
     );
     assert_eq!(r, "exit 0");
-    assert!(
-        out.starts_with("Usage: deploy [options]") && out.contains("\n  -f, --force"),
-        "{out}"
-    );
     assert_eq!(err, "");
-    for (args, msg) in [
+    assert_eq!(
+        out,
+        "Deploys.
+
+Usage: deploy [options] <target> [<files>...]
+
+Arguments:
+  <target>
+  <files>
+
+Options:
+  -f, --force         Overwrite what exists
+  -p, --port <port>   Port (default: 8080)
+  -t, --tag <tag>...
+      --env <env>     (one of: dev, prod; default: \"dev\")
+      --dry-run
+  -h, --help          Show this help
+"
+    );
+    for (argv, msg) in [
         ("[]", "missing <target>"),
         (
             r#"["x", "--port", "abc"]"#,
@@ -689,20 +764,50 @@ fn command_line_help_and_errors() {
         (r#"["x", "-z"]"#, "unknown option -z"),
         (r#"["x", "--port"]"#, "--port expects a value"),
         (r#"["x", "--force=1"]"#, "--force takes no value"),
+        (
+            r#"["x", "--env", "test"]"#,
+            "--env must be one of dev, prod, got 'test'",
+        ),
     ] {
         let (out, err, r) = streams(
-            &format!("{USAGE}Cli.parse(usage, args: {args})"),
+            &format!("{DECL}Cli.parse(name: \"deploy\", options: decl, args: args, argv: {argv})"),
             Caps::NONE,
         );
-        assert_eq!(r, "exit 2", "{args}");
+        assert_eq!(r, "exit 2", "{argv}");
         assert_eq!(out, "");
         assert!(
-            err.starts_with(&format!("deploy: {msg}\nUsage: deploy")),
+            err.starts_with(&format!("deploy: {msg}\nUsage: deploy [options] <target>")),
             "{err}"
         );
     }
-    let r = run(r#"Cli.parse("Usage: x target", args: [])"#, Caps::NONE);
-    assert!(r.contains("an argument is written `<name>`"), "{r}");
+    // Declarations checked.
+    for (src, msg) in [
+        (
+            r#"Cli.parse(options: [Cli.flag("a"), Cli.option("a")], argv: [])"#,
+            "`a` is declared twice",
+        ),
+        (
+            r#"Cli.parse(options: ["x"], argv: [])"#,
+            "holds `Cli.flag(…)` and `Cli.option(…)`, got a str",
+        ),
+        (
+            r#"Cli.option("n", default: [1])"#,
+            "must be an int, a float or a str",
+        ),
+        (
+            r#"Cli.option("n", kind: "int", default: "x")"#,
+            "`default:` is not an int",
+        ),
+        (r#"Cli.flag("x", short: "h")"#, "`-h` is the help"),
+        (r#"Cli.flag("--x")"#, "invalid name"),
+        (
+            r#"Cli.parse(args: [Cli.arg("a", many: true), Cli.arg("b")], argv: [])"#,
+            "must be the last argument",
+        ),
+    ] {
+        let r = run(src, Caps::NONE);
+        assert!(r.contains(msg), "{src}: {r}");
+    }
 }
 
 #[test]

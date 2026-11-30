@@ -1185,19 +1185,21 @@ Json.write(config, pretty: true)                  # indented by two spaces
 
 ### `Cli`: options and arguments
 
-The usage text is the specification and the `--help`:
+Declared; the help is made from the declarations.
 
 ```ruby
-let o = Cli.parse("
-  Usage: deploy [options] <target> [<files>...]
-
-  Deploys the app.
-
-    -f, --force        Overwrite what exists
-    -p, --port <n>     Port [default: 8080]
-    -t, --tag <t>...   Tags (repeatable)
-    --dry-run          Only show what would be done
-")
+let o = Cli.parse(
+  name: "deploy", about: "Deploys the app.", version: "1.2.0",
+  options: [
+    Cli.flag("force", short: "f", help: "Overwrite what exists"),
+    Cli.option("port", short: "p", default: 8080, help: "Port"),
+    Cli.option("tag", short: "t", many: true),
+    Cli.option("env", choices: ["dev", "prod"], default: "dev"),
+    Cli.option("token", required: true, env: "DEPLOY_TOKEN"),
+    Cli.flag("dry-run"),
+  ],
+  args: [Cli.arg("target"), Cli.arg("files", many: true, optional: true)],
+)
 o.force       # false
 o.port        # 8080: an int, as its default
 o.tag         # [] (--tag a -t b: ["a", "b"])
@@ -1206,16 +1208,35 @@ o.target      # "prod"
 o.files       # ["a.txt", "b.txt"]
 ```
 
-- The `Usage:` line gives the arguments: `<name>` required, `[<name>]` optional,
-  `<name>...` / `[<name>...]` the rest (a list). The lines that start with `-` give the
-  options: a flag (`bool`), or one that takes a value (`<n>`, `=<n>` or a word after
-  it); `...` makes it repeatable (a list). Its value is an `int` or a `float` when its
-  `[default: …]` is one, a `str` otherwise; `nil` without a default.
+- `Cli.flag(name, short:, help:, env:)`: `true` when given.
+- `Cli.option(name, short:, help:, default:, kind:, many:, choices:, env:, required:,
+  value:)`: takes a value, of the type of its `default:` (or `kind: "int"`, `"float"`,
+  `"str"`); `nil` without one. `many:` repeatable (a list); `choices:` the values
+  allowed; `env:` the variable read when it is not given (with `Caps::ENV`); `value:`
+  its name in the help (`--port <n>`).
+- `Cli.arg(name, help:, optional:, many:, default:)`: a positional argument; `many:`
+  takes the rest (a list), the last one.
 - Read as usual: `-fp 9000`, `-p9000`, `--port=9000`, `--` (what follows is arguments).
-- `-h` / `--help` (unless defined) prints the text and ends the script. A wrong
-  argument prints `deploy: unknown option -x`, the usage line, and ends it with
-  code 2.
-- `args:` reads that list instead of `Sys.args()`.
+- `-h` / `--help` prints the help and ends the script; `--version` when `version:` is
+  given. A wrong argument prints `deploy: unknown option -x`, the usage line, and ends
+  the script with code 2. Wrong declarations (a name twice, `short: "h"`…) are errors.
+- `argv:` reads that list instead of `Sys.args()`.
+
+Sub-commands (`git commit …`), each with its own options and arguments; the options of
+the commands around them are accepted too. The values join the record, the command's
+name in `command`:
+
+```ruby
+let o = Cli.parse(name: "tool", options: [Cli.flag("verbose", short: "v")], commands: [
+  Cli.command("build", about: "Builds", options: [Cli.flag("release")],
+              args: [Cli.arg("target", default: "all")]),
+  Cli.command("push", about: "Pushes", options: [Cli.option("token", required: true)]),
+])
+case o.command
+  when "build" then print("building #{o.target}")
+  when "push" then print("pushing")
+end
+```
 
 ### `Term`: the terminal
 
